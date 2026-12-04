@@ -1,10 +1,14 @@
 package com.crowleysimon.games.ui.nav
 
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.snapshots.SnapshotStateList
 
-class Navigator {
-    private val stack: SnapshotStateList<Screen> = mutableStateListOf(Screen.Hub)
+class Navigator(initialBackStack: List<Screen> = listOf(Screen.Hub)) {
+    private val stack: SnapshotStateList<Screen> = mutableStateListOf<Screen>().apply {
+        addAll(initialBackStack.ifEmpty { listOf(Screen.Hub) })
+    }
 
     var onPop: ((Screen) -> Unit)? = null
 
@@ -32,5 +36,17 @@ class Navigator {
             val popped = stack.removeAt(stack.lastIndex)
             onPop?.invoke(popped)
         }
+    }
+
+    companion object {
+        /**
+         * Persists the whole back stack through [Screen.saveKey], so a
+         * configuration change or process death returns the player to the
+         * screen they were on instead of the hub.
+         */
+        val Saver: Saver<Navigator, Any> = listSaver(
+            save = { navigator -> navigator.backStack.map { it.saveKey() } },
+            restore = { keys -> Navigator(keys.mapNotNull(::screenFromSaveKey)) },
+        )
     }
 }

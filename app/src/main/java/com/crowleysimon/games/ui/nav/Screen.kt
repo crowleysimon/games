@@ -33,6 +33,41 @@ fun Screen.saveKey(): String = when (this) {
     Screen.More -> "more"
     Screen.Settings -> "settings"
     Screen.Stats -> "stats"
-    is Screen.Complete -> "complete-${this.difficulty.name}-${this.elapsedMs}"
+    is Screen.Complete -> "$COMPLETE_SAVE_KEY_PREFIX${this.difficulty.name}-${this.elapsedMs}"
     Screen.Difficulty -> "difficulty"
+}
+
+private const val COMPLETE_SAVE_KEY_PREFIX = "complete-"
+
+private val fixedScreensBySaveKey: Map<String, Screen> = listOf(
+    Screen.Hub,
+    Screen.SudokuHome,
+    Screen.Game2048(),
+    Screen.More2048,
+    Screen.Stats2048,
+    Screen.Game,
+    Screen.More,
+    Screen.Settings,
+    Screen.Stats,
+    Screen.Difficulty,
+).associateBy { it.saveKey() }
+
+/**
+ * Reverses [saveKey] for the persisted navigation stack. Route arguments that
+ * are one-shot commands rather than screen identity (such as
+ * [Screen.Game2048.startNew]) intentionally restore as their default so a
+ * recreated activity does not re-run them.
+ */
+fun screenFromSaveKey(key: String): Screen? {
+    fixedScreensBySaveKey[key]?.let { return it }
+
+    if (!key.startsWith(COMPLETE_SAVE_KEY_PREFIX)) return null
+    val remainder = key.removePrefix(COMPLETE_SAVE_KEY_PREFIX)
+    val separator = remainder.lastIndexOf('-')
+    if (separator <= 0) return null
+    val difficulty = runCatching {
+        GameDifficulty.valueOf(remainder.substring(0, separator))
+    }.getOrNull() ?: return null
+    val elapsedMs = remainder.substring(separator + 1).toLongOrNull() ?: return null
+    return Screen.Complete(elapsedMs = elapsedMs, difficulty = difficulty)
 }

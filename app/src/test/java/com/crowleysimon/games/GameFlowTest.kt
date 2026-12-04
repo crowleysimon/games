@@ -232,11 +232,12 @@ class GameFlowTest {
         awaitText(str(R.string.home_action_new_game))
         assertTrue("Continue offers the saved game", pumpUntil { present(str(R.string.home_action_continue)) })
 
-        // A relaunch (configuration recreation) starts at the hub again, over
-        // the same real singleton stores.
+        // A relaunch (configuration recreation) keeps the Sudoku menu current
+        // because the navigator back stack is persisted, over the same real
+        // singleton stores.
         composeRule.activityRule.scenario.recreate()
         composeRule.waitForIdle()
-        openSudoku()
+        awaitText(str(R.string.home_action_new_game))
         assertTrue(
             "Continue survives the relaunch",
             pumpUntil { present(str(R.string.home_action_continue)) },
