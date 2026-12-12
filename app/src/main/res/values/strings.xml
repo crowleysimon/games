@@ -14,6 +14,20 @@
     <string name="game_sudoku_subtitle">9×9 · Easy–Expert</string>
     <string name="game_2048_title">2048</string>
     <string name="game_2048_subtitle">4×4 · slide to merge</string>
+    <string name="game_minesweeper_title">Minesweeper</string>
+    <string name="game_minesweeper_subtitle">9×9 · 10 mines</string>
+    <string name="game_snake_title">Snake</string>
+    <string name="game_snake_subtitle">15×15 · classic arcade</string>
+    <string name="game_fifteen_title">15-Puzzle</string>
+    <string name="game_fifteen_subtitle">4×4 · slide to order</string>
+    <string name="game_lightsout_title">Lights Out</string>
+    <string name="game_lightsout_subtitle">5×5 · turn all off</string>
+    <string name="game_mastermind_title">Mastermind</string>
+    <string name="game_mastermind_subtitle">4 digits · 8 guesses</string>
+    <string name="game_memory_title">Memory</string>
+    <string name="game_memory_subtitle">4×4 · match pairs</string>
+    <string name="game_towerdefence_title">Tower Defence</string>
+    <string name="game_towerdefence_subtitle">9×9 · 15 waves</string>
     <string name="hub_in_progress">In progress</string>
     <string name="hub_empty">No games installed</string>
 
@@ -103,4 +117,118 @@
     <string name="complete_new_best">New best!</string>
     <string name="complete_hint_key_ok">OK</string>
     <string name="complete_hint_label_games">Games</string>
+
+    <!-- Minesweeper -->
+    <string name="title_minesweeper">Minesweeper</string>
+    <string name="title_minesweeper_stats">Minesweeper stats</string>
+    <string name="minesweeper_mines_left">Mines: %1$d</string>
+    <string name="minesweeper_won">Cleared in %1$s! Press OK for a new board.</string>
+    <string name="minesweeper_lost">Boom! Press OK for a new board.</string>
+    <string name="minesweeper_hint_reveal">Reveal</string>
+    <string name="minesweeper_hint_flag">Flag</string>
+    <string name="minesweeper_stats_played">Games played</string>
+    <string name="minesweeper_stats_wins">Wins</string>
+    <string name="minesweeper_stats_best_time">Best time</string>
+    <string name="minesweeper_stats_empty">No games played yet</string>
+
+    <!-- Snake -->
+    <string name="title_snake">Snake</string>
+    <string name="title_snake_stats">Snake stats</string>
+    <string name="snake_score">Score</string>
+    <string name="snake_best">Best</string>
+    <string name="snake_paused">Paused · press OK to resume</string>
+    <string name="snake_ready">Press any arrow or OK to start</string>
+    <string name="snake_game_over">Game over · Score: %1$d</string>
+    <string name="snake_hint_pause">Pause</string>
+    <string name="snake_hint_resume">Resume</string>
+    <string name="snake_action_pause">Pause</string>
+    <string name="snake_action_resume">Resume</string>
+    <string name="snake_stats_best_score">Best score</string>
+    <string name="snake_stats_played">Games played</string>
+    <string name="snake_stats_best_length">Best length</string>
+    <string name="snake_stats_empty">No games played yet</string>
+
+    <!-- 15-Puzzle -->
+    <string name="title_fifteen">15-Puzzle</string>
+    <string name="title_fifteen_stats">15-Puzzle stats</string>
+    <string name="fifteen_moves">Moves</string>
+    <string name="fifteen_best">Best</string>
+    <string name="fifteen_won">Solved in %1$d moves! Press OK for a new board.</string>
+    <string name="fifteen_stats_played">Games played</string>
+    <string name="fifteen_stats_wins">Wins</string>
+    <string name="fifteen_stats_best_moves">Best moves</string>
+    <string name="fifteen_stats_empty">No games played yet</string>
+
+    <!-- Lights Out -->
+    <string name="title_lightsout">Lights Out</string>
+    <string name="title_lightsout_stats">Lights Out stats</string>
+    <string name="lightsout_moves">Moves</string>
+    <string name="lightsout_lit">Lit</string>
+    <string name="lightsout_won">All out in %1$d moves! Press OK for a new puzzle.</string>
+    <string name="lightsout_hint_toggle">Toggle</string>
+    <string name="lightsout_stats_played">Puzzles started</string>
+    <string name="lightsout_stats_wins">Puzzles solved</string>
+    <string name="lightsout_stats_best_moves">Best moves</string>
+    <string name="lightsout_stats_empty">No puzzles played yet</string>
+
+    <!-- Mastermind -->
+    <string name="title_mastermind">Mastermind</string>
+    <string name="title_mastermind_stats">Mastermind stats</string>
+    <string name="mastermind_guesses">Guesses: %1$d / %2$d</string>
+    <string name="mastermind_won">Cracked in %1$d! Press OK for a new code.</string>
+    <string name="mastermind_lost">Code was %1$s. Press OK for a new code.</string>
+    <string name="mastermind_hint_key_digits">1-6</string>
+    <string name="mastermind_hint_digit">Digit</string>
+    <string name="mastermind_hint_submit">Check</string>
+    <string name="mastermind_stats_played">Games played</string>
+    <string name="mastermind_stats_wins">Wins</string>
+    <string name="mastermind_stats_best_guesses">Best guesses</string>
+    <string name="mastermind_stats_empty">No games played yet</string>
+
+    <!-- Memory -->
+    <string name="title_memory">Memory</string>
+    <string name="title_memory_stats">Memory stats</string>
+    <string name="memory_moves">Moves</string>
+    <string name="memory_pairs">Pairs: %1$d / %2$d</string>
+    <string name="memory_won">Matched all in %1$d moves! Press OK for a new board.</string>
+    <string name="memory_hint_flip">Flip</string>
+    <string name="memory_stats_played">Games played</string>
+    <string name="memory_stats_wins">Wins</string>
+    <string name="memory_stats_best_moves">Best moves</string>
+    <string name="memory_stats_empty">No games played yet</string>
+
+    <!-- Tower Defence -->
+    <string name="title_towerdefence">Tower Defence</string>
+    <string name="title_towerdefence_stats">Tower Defence stats</string>
+    <string name="td_hud_wave">W%1$d/%2$d</string>
+    <string name="td_hud_lives">♥%1$d</string>
+    <string name="td_hud_gold">%1$dg</string>
+    <string name="td_speed_1x">1×</string>
+    <string name="td_speed_2x">2×</string>
+    <string name="td_phase_prep">PREP</string>
+    <string name="td_phase_paused">PAUSE</string>
+    <string name="td_status_build">1:Arc 20g · 2:Frs 30g · 3:Can 45g</string>
+    <string name="td_status_tower_upgrade">%1$s Lv%2$d · OK Up %3$dg · 0 Sell %4$dg</string>
+    <string name="td_status_tower_max">%1$s Lv%2$d MAX · 0 Sell %3$dg</string>
+    <string name="td_status_path_prep">Path · # Send wave %1$d</string>
+    <string name="td_status_path_wave">Path · OK Pause · # Speed</string>
+    <string name="td_status_path_paused">Paused · OK Resume</string>
+    <string name="td_status_won">Victory! Score %1$d · OK New</string>
+    <string name="td_status_lost">Defeated W%1$d · Score %2$d · OK New</string>
+    <string name="td_notice_no_gold">Not enough gold</string>
+    <string name="td_notice_path_blocked">Can\'t build on path</string>
+    <string name="td_notice_max_level">Tower at max level</string>
+    <string name="td_tower_archer">Archer</string>
+    <string name="td_tower_frost">Frost</string>
+    <string name="td_tower_cannon">Cannon</string>
+    <string name="td_hint_build">Build</string>
+    <string name="td_hint_upgrade">Upgrade</string>
+    <string name="td_hint_wave">Wave</string>
+    <string name="td_hint_speed">Speed</string>
+    <string name="td_hint_resume">Resume</string>
+    <string name="td_stats_best_score">Best score</string>
+    <string name="td_stats_best_wave">Best wave</string>
+    <string name="td_stats_played">Games played</string>
+    <string name="td_stats_wins">Victories</string>
+    <string name="td_stats_empty">No games played yet</string>
 </resources>

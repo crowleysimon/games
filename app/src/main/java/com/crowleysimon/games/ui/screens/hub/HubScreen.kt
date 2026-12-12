@@ -68,7 +68,7 @@ fun HubScreen(
     val selected = games.getOrNull(selectedIndex.coerceIn(0, maxOf(0, games.lastIndex)))
     var confirmNewGameFor by remember { mutableStateOf<GameId?>(null) }
     val requestNewGame: (HubGameRow) -> Unit = { row ->
-        if (row.id == GameId.GAME_2048 && row.inProgress) {
+        if (row.id != GameId.SUDOKU && row.inProgress) {
             confirmNewGameFor = row.id
         } else {
             onNewGame(row.id)

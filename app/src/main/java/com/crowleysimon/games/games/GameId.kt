@@ -4,4 +4,11 @@ package com.crowleysimon.games.games
 enum class GameId {
     SUDOKU,
     GAME_2048,
+    MINESWEEPER,
+    SNAKE,
+    FIFTEEN,
+    LIGHTS_OUT,
+    MASTERMIND,
+    MEMORY,
+    TOWER_DEFENCE,
 }
