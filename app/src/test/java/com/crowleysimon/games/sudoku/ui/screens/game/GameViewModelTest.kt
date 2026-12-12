@@ -139,7 +139,7 @@ class GameViewModelTest {
         vm.startNew(Difficulty.EASY)
         val s = vm.state.value
         assertEquals(Difficulty.EASY, s.difficulty)
-        assertEquals(0, s.selected)
+        assertEquals(0, s.puzzle[s.selected])
         assertFalse(s.notesMode)
         assertEquals(0L, s.elapsedMs)
         assertEquals(5000L, s.startedAtMs)
@@ -154,6 +154,7 @@ class GameViewModelTest {
     fun moveSelectionWraps() = runVmTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
+        vm.selectCell(0)
         vm.moveSelection(-1, 0) // from 0 wraps to row 8
         assertEquals(8 * 9 + 0, vm.state.value.selected)
         vm.moveSelection(0, -1) // col wraps
@@ -166,9 +167,7 @@ class GameViewModelTest {
         vm.startNew(Difficulty.MEDIUM)
         val givenIndex = vm.state.value.puzzle.indexOfFirst { it != 0 }
         assertTrue(givenIndex >= 0)
-        val dr = givenIndex / 9
-        val dc = givenIndex % 9
-        vm.moveSelection(dr, dc)
+        vm.selectCell(givenIndex)
         assertEquals(givenIndex, vm.state.value.selected)
         val before = vm.state.value.entries.copyOf()
         vm.placeDigit(5)
@@ -183,7 +182,7 @@ class GameViewModelTest {
         val s0 = vm.state.value
         val emptyIndex = s0.puzzle.indexOfFirst { it == 0 }
         // select emptyIndex
-        vm.moveSelection(emptyIndex / 9, emptyIndex % 9)
+        vm.selectCell(emptyIndex)
         assertEquals(emptyIndex, vm.state.value.selected)
         // add a note candidate in a peer cell? set notes manually impossible; test auto-clean by placing note in peer before? 
         // Place digit 3
@@ -207,7 +206,7 @@ class GameViewModelTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
-        vm.moveSelection(emptyIndex / 9, emptyIndex % 9)
+        vm.selectCell(emptyIndex)
         vm.toggleNotesMode()
         assertTrue(vm.state.value.notesMode)
         vm.placeDigit(4)
@@ -224,7 +223,7 @@ class GameViewModelTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
-        vm.moveSelection(emptyIndex / 9, emptyIndex % 9)
+        vm.selectCell(emptyIndex)
         vm.placeDigit(7)
         assertEquals(7, vm.state.value.entries[emptyIndex])
         vm.clearCell()
@@ -236,7 +235,7 @@ class GameViewModelTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
-        vm.moveSelection(emptyIndex / 9, emptyIndex % 9)
+        vm.selectCell(emptyIndex)
         vm.placeDigit(7)
         assertEquals(7, vm.state.value.entries[emptyIndex])
         vm.undo()
@@ -250,7 +249,7 @@ class GameViewModelTest {
         val s = vm.state.value
         val emptyIndex = s.puzzle.indexOfFirst { it == 0 }
         // select a different empty? ensure selected empty maybe 0 if given; move to emptyIndex
-        vm.moveSelection(emptyIndex / 9, emptyIndex % 9)
+        vm.selectCell(emptyIndex)
         vm.hint()
         assertEquals(s.solution[emptyIndex], vm.state.value.entries[emptyIndex])
     }
@@ -290,7 +289,7 @@ class GameViewModelTest {
         val (vm3, _, statsRepo3) = newVm(clock = clock, savedGame = saved2)
         // selected starts 0; move to blank if needed
         if (vm3.state.value.selected != idxBlank) {
-            vm3.moveSelection(idxBlank / 9, idxBlank % 9)
+            vm3.selectCell(idxBlank)
         }
         vm3.placeDigit(vm3.state.value.solution[idxBlank])
         assertTrue(vm3.state.value.completed)
@@ -319,7 +318,7 @@ class GameViewModelTest {
 
     private fun solveLastCell(vm: GameViewModel, idxBlank: Int) {
         if (vm.state.value.selected != idxBlank) {
-            vm.moveSelection(idxBlank / 9, idxBlank % 9)
+            vm.selectCell(idxBlank)
         }
         vm.placeDigit(vm.state.value.solution[idxBlank])
     }

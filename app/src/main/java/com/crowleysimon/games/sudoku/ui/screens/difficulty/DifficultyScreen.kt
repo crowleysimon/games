@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.games.R
 import com.crowleysimon.games.sudoku.game.Difficulty
+import com.crowleysimon.family.ui.components.ConfirmDialog
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
 import com.crowleysimon.family.ui.components.HintBar
@@ -31,16 +33,26 @@ import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
 @Composable
 fun DifficultyScreen(
     modifier: Modifier = Modifier,
+    hasSavedGame: Boolean = false,
     onStart: (Difficulty) -> Unit = {},
     onBack: () -> Unit = {},
     gameViewModel: GameViewModel? = null,
 ) {
     val difficulties = Difficulty.entries
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var pendingDifficulty by remember { mutableStateOf<Difficulty?>(null) }
 
-    val confirm: (Difficulty) -> Unit = { difficulty ->
+    val startNow: (Difficulty) -> Unit = { difficulty ->
         gameViewModel?.startNew(difficulty)
         onStart(difficulty)
+    }
+
+    val confirm: (Difficulty) -> Unit = { difficulty ->
+        if (hasSavedGame) {
+            pendingDifficulty = difficulty
+        } else {
+            startNow(difficulty)
+        }
     }
 
     Column(
@@ -76,5 +88,20 @@ fun DifficultyScreen(
         }
 
         HintBar(hints = emptyList())
+    }
+
+    val pending = pendingDifficulty
+    if (pending != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.more_new_game_title),
+            message = stringResource(R.string.more_new_game_message),
+            confirmLabel = stringResource(R.string.more_new_game_confirm),
+            cancelLabel = stringResource(R.string.common_cancel),
+            onConfirm = {
+                pendingDifficulty = null
+                startNow(pending)
+            },
+            onDismiss = { pendingDifficulty = null },
+        )
     }
 }

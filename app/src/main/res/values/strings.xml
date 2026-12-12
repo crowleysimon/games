@@ -41,6 +41,8 @@
 
     <string name="game_status_notes">Notes</string>
 
+    <string name="game_hint_key_digits">1-9</string>
+    <string name="game_hint_label_digits">Fill</string>
     <string name="game_hint_key_call">Call</string>
     <string name="game_hint_label_hint">Hint</string>
     <string name="game_hint_key_star">*</string>

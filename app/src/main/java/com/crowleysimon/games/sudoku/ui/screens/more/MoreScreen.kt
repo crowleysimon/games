@@ -75,9 +75,7 @@ fun MoreScreen(
             MoreAction(
                 key = "new_game",
                 label = newGameLabel,
-                action = {
-                    if (inProgress) showNewGame = true else onNewGame()
-                },
+                action = { onNewGame() },
             ),
             MoreAction(
                 key = "settings",

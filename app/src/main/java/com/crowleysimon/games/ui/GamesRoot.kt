@@ -130,6 +130,7 @@ fun GamesRoot(navigator: Navigator, controller: AppController) {
                             val gameState by gameViewModel.state.collectAsState()
                             More2048Screen(
                                 canUndo = gameState.canUndo,
+                                gameOver = gameState.gameOver,
                                 started = gameState.started,
                                 onUndo = { gameViewModel.undo() },
                                 onNewGame = {
@@ -205,7 +206,12 @@ fun GamesRoot(navigator: Navigator, controller: AppController) {
                         val gameViewModel = if (context is ComponentActivity && context is GeneratedComponentManager<*>) {
                             hiltViewModel<com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel>(viewModelStoreOwner = context)
                         } else null
+                        val homeViewModel = if (context is ComponentActivity && context is GeneratedComponentManager<*>) {
+                            hiltViewModel<com.crowleysimon.games.sudoku.ui.screens.home.SudokuHomeViewModel>()
+                        } else null
+                        val hasSavedGame = homeViewModel?.hasSavedGame?.collectAsState()?.value ?: false
                         DifficultyScreen(
+                            hasSavedGame = hasSavedGame,
                             gameViewModel = gameViewModel,
                             onStart = {
                                 // Rebuild as Hub -> Sudoku -> Game so Back from a

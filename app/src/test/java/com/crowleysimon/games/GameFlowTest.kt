@@ -167,18 +167,14 @@ class GameFlowTest {
     }
 
     /**
-     * Moves the grid selection onto the first empty cell with real D-pad keys,
-     * places a `1` with the real digit key, and returns the cell index.
+     * Verifies the board opens on the first editable cell, places a `1` with
+     * the real digit key, and returns the cell index.
      */
     private fun placeOneInTheFirstEmptyCell(): Int {
         val viewModel = gameViewModel()
         val emptyIndex = viewModel.state.value.puzzle.indexOfFirst { it == 0 }
         assertTrue("the generated board has an empty cell", emptyIndex >= 0)
-
-        // The selection starts at cell 0; wrap-free single steps land it there.
-        repeat(emptyIndex / 9) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        repeat(emptyIndex % 9) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        assertEquals("the selection moved to the empty cell", emptyIndex, viewModel.state.value.selected)
+        assertEquals("the selection opens on the first empty cell", emptyIndex, viewModel.state.value.selected)
 
         press(KeyEvent.KEYCODE_1)
         assertTrue("the digit reached the real view model", pumpUntil { viewModel.state.value.entries[emptyIndex] == 1 })

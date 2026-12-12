@@ -177,6 +177,12 @@ fun GameScreen(
 
         HintBar(
             hints = listOf(
+                Hint(stringResource(R.string.game_hint_key_digits), stringResource(R.string.game_hint_label_digits)) {
+                    val s = viewModel.state.value
+                    val current = s.entries.getOrElse(s.selected) { 0 }
+                    val next = (current % 9) + 1
+                    viewModel.placeDigit(next)
+                },
                 Hint(stringResource(R.string.game_hint_key_call), stringResource(R.string.game_hint_label_hint)) { viewModel.hint() },
                 Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() },
                 Hint(stringResource(R.string.game_hint_key_pound), stringResource(R.string.game_hint_label_notes)) { viewModel.toggleNotesMode() },

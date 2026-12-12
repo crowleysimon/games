@@ -115,9 +115,11 @@ class GameScreenTest {
     @Test
     fun dpadMovesSelection() {
         val vm = newVm()
+        val initial = vm.state.value.selected
+        val expected = (initial / 9) * 9 + (initial % 9 + 1) % 9
         composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.runOnIdle { assertEquals(1, vm.state.value.selected) }
+        composeRule.runOnIdle { assertEquals(expected, vm.state.value.selected) }
     }
 
     @Test
@@ -155,9 +157,11 @@ class GameScreenTest {
     @Test
     fun digitPlaces() {
         val vm = newVm()
-        val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
-        vm.moveSelection(emptyIndex / 9, emptyIndex % 9)
+        val emptyIndex = vm.state.value.selected
+        assertEquals(0, vm.state.value.puzzle[emptyIndex])
         composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
+        composeRule.onNodeWithText("1-9").assertExists()
+        composeRule.onNodeWithText("Fill").assertExists()
         composeRule.onRoot().performKeyInput { pressKey(Key.One) }
         composeRule.runOnIdle { assertEquals(1, vm.state.value.entries[emptyIndex]) }
     }
@@ -166,7 +170,7 @@ class GameScreenTest {
     fun notesToggleShowsCandidates() {
         val vm = newVm()
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
-        vm.moveSelection(emptyIndex / 9, emptyIndex % 9)
+        vm.selectCell(emptyIndex)
         vm.toggleNotesMode()
         composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
         composeRule.onRoot().performKeyInput { pressKey(Key.Two) }

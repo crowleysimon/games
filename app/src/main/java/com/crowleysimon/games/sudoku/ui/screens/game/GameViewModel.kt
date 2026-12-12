@@ -276,7 +276,7 @@ class GameViewModel private constructor(
             entries = IntArray(81),
             notes = Array(81) { 0 },
             solution = solution,
-            selected = 0,
+            selected = puzzle.indexOfFirst { it == 0 }.coerceAtLeast(0),
             notesMode = false,
             elapsedMs = 0L,
             startedAtMs = clock.millis(),
@@ -480,7 +480,7 @@ class GameViewModel private constructor(
         _state.value = s.copy(
             entries = IntArray(81),
             notes = Array(81) { 0 },
-            selected = 0,
+            selected = s.puzzle.indexOfFirst { it == 0 }.coerceAtLeast(0),
             notesMode = false,
             elapsedMs = 0L,
             startedAtMs = clock.millis(),

@@ -23,6 +23,7 @@ import com.crowleysimon.games.ui.components.MoreActionList
 fun More2048Screen(
     modifier: Modifier = Modifier,
     canUndo: Boolean = false,
+    gameOver: Boolean = false,
     started: Boolean = false,
     onUndo: () -> Unit = {},
     onNewGame: () -> Unit = {},
@@ -37,9 +38,9 @@ fun More2048Screen(
     val statsLabel = stringResource(R.string.home_action_stats)
     val settingsLabel = stringResource(R.string.more_action_settings)
 
-    val actions = remember(canUndo, started, undoLabel, newGameLabel, statsLabel, settingsLabel) {
+    val actions = remember(canUndo, gameOver, started, undoLabel, newGameLabel, statsLabel, settingsLabel) {
         buildList {
-            if (canUndo) {
+            if (canUndo && !gameOver) {
                 add(MoreAction(key = "undo", label = undoLabel, action = { onUndo() }))
             }
             add(
