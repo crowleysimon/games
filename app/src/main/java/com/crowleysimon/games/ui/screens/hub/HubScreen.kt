@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.crowleysimon.family.ui.components.ConfirmDialog
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
@@ -65,6 +66,14 @@ fun HubScreen(
         if (games.isNotEmpty()) selectedIndex = selectedIndex.coerceIn(0, games.lastIndex)
     }
     val selected = games.getOrNull(selectedIndex.coerceIn(0, maxOf(0, games.lastIndex)))
+    var confirmNewGameFor by remember { mutableStateOf<GameId?>(null) }
+    val requestNewGame: (HubGameRow) -> Unit = { row ->
+        if (row.id == GameId.GAME_2048 && row.inProgress) {
+            confirmNewGameFor = row.id
+        } else {
+            onNewGame(row.id)
+        }
+    }
 
     val numbered = games.mapIndexed { index, row -> index to row }
 
@@ -76,7 +85,7 @@ fun HubScreen(
                 when (event.key) {
                     Key.Call -> {
                         if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
-                        selected?.let { onNewGame(it.id) }
+                        selected?.let(requestNewGame)
                         true
                     }
 
@@ -116,7 +125,7 @@ fun HubScreen(
                     HubRow(
                         item = item,
                         index = index,
-                        focused = focused,
+                        focused = focused && confirmNewGameFor == null,
                         onOpen = { onOpen(item.id) },
                     )
                 }
@@ -126,13 +135,28 @@ fun HubScreen(
         HintBar(
             hints = listOf(
                 Hint(stringResource(R.string.game_hint_key_call), stringResource(R.string.home_hint_new_game)) {
-                    selected?.let { onNewGame(it.id) }
+                    selected?.let(requestNewGame)
                 },
                 Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.home_hint_settings)) { onSettings() },
                 Hint(stringResource(R.string.game_hint_key_pound), stringResource(R.string.home_hint_stats)) {
                     selected?.let { onStats(it.id) }
                 },
             ),
+        )
+    }
+
+    val pendingNewGame = confirmNewGameFor
+    if (pendingNewGame != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.game_2048_new_game_title),
+            message = stringResource(R.string.game_2048_new_game_message),
+            confirmLabel = stringResource(R.string.game_2048_new_game_confirm),
+            cancelLabel = stringResource(R.string.common_cancel),
+            onConfirm = {
+                confirmNewGameFor = null
+                onNewGame(pendingNewGame)
+            },
+            onDismiss = { confirmNewGameFor = null },
         )
     }
 }
