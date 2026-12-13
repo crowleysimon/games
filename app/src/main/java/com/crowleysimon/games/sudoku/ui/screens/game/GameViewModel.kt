@@ -262,7 +262,8 @@ class GameViewModel private constructor(
             // play time. A paused (or completed) game keeps elapsedMs as the
             // authoritative value and resume() re-anchors startedAtMs anyway.
             startedAtMs = clock.millis() - saved.elapsedMs,
-            paused = saved.completed,
+            // Stay paused until GameScreen is actually shown (GameScreen calls resume()).
+            paused = true,
             undoStack = emptyList(),
             completed = saved.completed,
         )

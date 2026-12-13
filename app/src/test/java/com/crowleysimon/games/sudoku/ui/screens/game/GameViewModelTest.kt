@@ -585,9 +585,18 @@ class GameViewModelTest {
 
         awaitState { vm.state.value.difficulty == Difficulty.EASY && vm.state.value.elapsedMs == 60_000L }
         assertEquals(60_000L, vm.state.value.elapsedMs)
+        assertTrue(vm.state.value.paused)
 
-        // Play 5 s: one second of real time must add one second of elapsed,
-        // proving the active segment was re-anchored at the restore instant.
+        // While still on Home (before the board is shown), the restored game stays paused.
+        clock.advance(10_000L)
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(60_000L, vm.state.value.elapsedMs)
+
+        // Once the board is shown (resume()), play 5 s: one second of real time
+        // must add one second of elapsed, proving the active segment was
+        // re-anchored at resume rather than counting the stale wall-clock gap.
+        vm.resume()
         clock.advance(5_000L)
         advanceTimeBy(1_000L)
         runCurrent()
