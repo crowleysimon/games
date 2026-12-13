@@ -83,7 +83,9 @@ class SudokuHomeScreenTest {
         composeRule.setContent {
             SudokuHomeScreen(viewModel = vm, onNewGame = {}, onStats = {}, onSettings = {}, onContinue = {})
         }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Continue").assertExists()
     }
 
