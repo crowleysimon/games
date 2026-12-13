@@ -289,7 +289,15 @@ class GameFlowTest {
         awaitText(str(R.string.title_2048))
         assertTrue("2048 is ready", pumpUntil { game2048ViewModel().state.value.ready })
 
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        for (dir in listOf(
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+        )) {
+            press(dir)
+            if (game2048ViewModel().state.value.started) break
+        }
         assertTrue(
             "the 2048 move was saved",
             pumpUntil(timeoutMillis = 10_000) { runBlocking { game2048Repository.saved.first() } != null },
