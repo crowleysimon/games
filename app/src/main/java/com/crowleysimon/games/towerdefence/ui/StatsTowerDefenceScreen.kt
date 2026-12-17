@@ -21,10 +21,10 @@ fun StatsTowerDefenceScreen(
         emptyMessage = stringResource(R.string.td_stats_empty),
         isEmpty = stats == StatsTowerDefence(),
         rows = listOf(
-            SimpleStatItem("best_score", stringResource(R.string.game_2048_stats_row, stringResource(R.string.td_stats_best_score), stats.highScore.toString())),
             SimpleStatItem("best_wave", stringResource(R.string.game_2048_stats_row, stringResource(R.string.td_stats_best_wave), stats.bestWave.toString())),
+            SimpleStatItem("best_score", stringResource(R.string.game_2048_stats_row, stringResource(R.string.td_stats_best_score), stats.highScore.toString())),
             SimpleStatItem("played", stringResource(R.string.game_2048_stats_row, stringResource(R.string.td_stats_played), stats.gamesPlayed.toString())),
-            SimpleStatItem("wins", stringResource(R.string.game_2048_stats_row, stringResource(R.string.td_stats_wins), stats.wins.toString())),
+            SimpleStatItem("kills", stringResource(R.string.game_2048_stats_row, stringResource(R.string.td_stats_kills), stats.totalKills.toString())),
         ),
         modifier = modifier,
     )

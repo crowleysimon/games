@@ -27,7 +27,7 @@
     <string name="game_memory_title">Memory</string>
     <string name="game_memory_subtitle">4×4 · match pairs</string>
     <string name="game_towerdefence_title">Tower Defence</string>
-    <string name="game_towerdefence_subtitle">9×9 · 15 waves</string>
+    <string name="game_towerdefence_subtitle">9×9 · endless waves</string>
     <string name="hub_in_progress">In progress</string>
     <string name="hub_empty">No games installed</string>
 
@@ -200,7 +200,7 @@
     <!-- Tower Defence -->
     <string name="title_towerdefence">Tower Defence</string>
     <string name="title_towerdefence_stats">Tower Defence stats</string>
-    <string name="td_hud_wave">W%1$d/%2$d</string>
+    <string name="td_hud_wave">W%1$d</string>
     <string name="td_hud_lives">♥%1$d</string>
     <string name="td_hud_gold">%1$dg</string>
     <string name="td_speed_1x">1×</string>
@@ -210,10 +210,9 @@
     <string name="td_status_build">1:Arc 20g · 2:Frs 30g · 3:Can 45g</string>
     <string name="td_status_tower_upgrade">%1$s Lv%2$d · OK Up %3$dg · 0 Sell %4$dg</string>
     <string name="td_status_tower_max">%1$s Lv%2$d MAX · 0 Sell %3$dg</string>
-    <string name="td_status_path_prep">Path · # Send wave %1$d</string>
+    <string name="td_status_path_prep">%1$s · # Send wave %2$d</string>
     <string name="td_status_path_wave">Path · OK Pause · # Speed</string>
     <string name="td_status_path_paused">Paused · OK Resume</string>
-    <string name="td_status_won">Victory! Score %1$d · OK New</string>
     <string name="td_status_lost">Defeated W%1$d · Score %2$d · OK New</string>
     <string name="td_notice_no_gold">Not enough gold</string>
     <string name="td_notice_path_blocked">Can\'t build on path</string>
@@ -229,6 +228,6 @@
     <string name="td_stats_best_score">Best score</string>
     <string name="td_stats_best_wave">Best wave</string>
     <string name="td_stats_played">Games played</string>
-    <string name="td_stats_wins">Victories</string>
+    <string name="td_stats_kills">Enemies defeated</string>
     <string name="td_stats_empty">No games played yet</string>
 </resources>

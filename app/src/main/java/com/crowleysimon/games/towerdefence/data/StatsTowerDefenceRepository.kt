@@ -16,12 +16,12 @@ class StatsTowerDefenceRepository @Inject constructor(
         dataStore.updateData { it.copy(gamesPlayed = it.gamesPlayed + 1) }
     }
 
-    suspend fun recordProgress(score: Int, wave: Int, won: Boolean) {
+    suspend fun recordProgress(score: Int, wave: Int, killsDelta: Int) {
         dataStore.updateData {
             it.copy(
                 highScore = maxOf(it.highScore, score),
                 bestWave = maxOf(it.bestWave, wave),
-                wins = it.wins + if (won) 1 else 0,
+                totalKills = it.totalKills + killsDelta.coerceAtLeast(0),
             )
         }
     }

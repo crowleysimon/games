@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class SavedTowerDefence(
+    val layoutId: Int = 0,
     val wave: Int = 0,
     val phase: WavePhase = WavePhase.PREP,
     val gold: Int = TowerDefenceRules.STARTING_GOLD,
@@ -21,11 +22,10 @@ data class SavedTowerDefence(
     val spawnQueue: List<EnemyType> = emptyList(),
     val spawnCooldown: Int = 0,
     val nextEnemyId: Int = 1,
-    val cursor: Int = TowerDefenceRules.DEFAULT_CURSOR,
+    val cursor: Int = TowerDefenceRules.layoutById(0).defaultCursor,
     val selectedTowerType: TowerType = TowerType.ARCHER,
     val fastForward: Boolean = false,
     val gameOver: Boolean = false,
-    val won: Boolean = false,
 )
 
 @Serializable
@@ -33,5 +33,5 @@ data class StatsTowerDefence(
     val highScore: Int = 0,
     val bestWave: Int = 0,
     val gamesPlayed: Int = 0,
-    val wins: Int = 0,
+    val totalKills: Int = 0,
 )

@@ -11,6 +11,7 @@ import com.crowleysimon.games.towerdefence.engine.TowerType
 import com.crowleysimon.games.towerdefence.engine.WavePhase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.random.Random
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,7 @@ enum class TowerDefenceNotice {
 
 data class TowerDefenceUiState(
     val board: TowerDefenceBoard = TowerDefenceRules.newBoard(),
-    val cursor: Int = TowerDefenceRules.DEFAULT_CURSOR,
+    val cursor: Int = TowerDefenceRules.layoutById(0).defaultCursor,
     val selectedTowerType: TowerType = TowerType.ARCHER,
     val fastForward: Boolean = false,
     val running: Boolean = false,
@@ -42,6 +43,7 @@ data class TowerDefenceUiState(
 class TowerDefenceViewModel @Inject constructor(
     private val repository: TowerDefenceRepository,
     private val statsRepository: StatsTowerDefenceRepository,
+    private val random: Random = Random.Default,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TowerDefenceUiState())
@@ -50,7 +52,7 @@ class TowerDefenceViewModel @Inject constructor(
     private var resumed = false
     private var loopJob: Job? = null
     private var startedRecorded = false
-    private var winRecorded = false
+    private var recordedKills = 0
 
     init {
         viewModelScope.launch {
@@ -70,16 +72,18 @@ class TowerDefenceViewModel @Inject constructor(
         resumed = true
         viewModelScope.launch {
             if (startNew) {
-                startFreshGame()
+                startFreshGame(excludeLayoutId = _state.value.board.layoutId)
                 return@launch
             }
             val saved = repository.saved.first()
             if (saved != null && !saved.gameOver) {
                 startedRecorded = true
-                winRecorded = saved.won
+                recordedKills = saved.kills
+                val layout = TowerDefenceRules.layoutById(saved.layoutId)
                 _state.update {
                     it.copy(
                         board = TowerDefenceBoard(
+                            layoutId = layout.id,
                             wave = saved.wave,
                             phase = saved.phase,
                             gold = saved.gold,
@@ -92,7 +96,6 @@ class TowerDefenceViewModel @Inject constructor(
                             spawnCooldown = saved.spawnCooldown,
                             nextEnemyId = saved.nextEnemyId,
                             gameOver = saved.gameOver,
-                            won = saved.won,
                         ),
                         cursor = saved.cursor.coerceIn(0, TowerDefenceRules.CELLS - 1),
                         selectedTowerType = saved.selectedTowerType,
@@ -103,14 +106,15 @@ class TowerDefenceViewModel @Inject constructor(
                     )
                 }
             } else {
-                startFreshGame()
+                startFreshGame(excludeLayoutId = null)
             }
         }
     }
 
     fun newGame() {
         resumed = true
-        viewModelScope.launch { startFreshGame() }
+        val previousLayoutId = _state.value.board.layoutId
+        viewModelScope.launch { startFreshGame(excludeLayoutId = previousLayoutId) }
     }
 
     fun moveCursor(dRow: Int, dCol: Int) {
@@ -135,7 +139,7 @@ class TowerDefenceViewModel @Inject constructor(
         val current = _state.value
         if (current.board.gameOver) return
         val cell = current.cursor
-        if (TowerDefenceRules.isPathCell(cell)) {
+        if (TowerDefenceRules.isPathCell(current.board, cell)) {
             _state.update { it.copy(selectedTowerType = type, notice = TowerDefenceNotice.PATH_BLOCKED) }
             return
         }
@@ -259,7 +263,7 @@ class TowerDefenceViewModel @Inject constructor(
         val waveCleared = current.board.phase == WavePhase.WAVE && nextBoard.phase == WavePhase.PREP
         val finished = nextBoard.gameOver
         val shouldKeepRunning = current.running && nextBoard.phase == WavePhase.WAVE && !finished
-        val completedWave = if (waveCleared || nextBoard.won) nextBoard.wave else (nextBoard.wave - 1).coerceAtLeast(0)
+        val completedWave = if (waveCleared) nextBoard.wave else (nextBoard.wave - 1).coerceAtLeast(0)
         val bestScore = maxOf(current.bestScore, nextBoard.score)
         val bestWave = maxOf(current.bestWave, completedWave)
 
@@ -278,13 +282,13 @@ class TowerDefenceViewModel @Inject constructor(
 
         if (waveCleared || finished) {
             persist()
-            val newlyWon = nextBoard.won && !winRecorded
-            if (newlyWon) winRecorded = true
+            val killsDelta = (nextBoard.kills - recordedKills).coerceAtLeast(0)
+            recordedKills = nextBoard.kills
             viewModelScope.launch {
                 statsRepository.recordProgress(
                     score = nextBoard.score,
                     wave = completedWave,
-                    won = newlyWon,
+                    killsDelta = killsDelta,
                 )
             }
         }
@@ -324,15 +328,16 @@ class TowerDefenceViewModel @Inject constructor(
         }
     }
 
-    private suspend fun startFreshGame() {
+    private suspend fun startFreshGame(excludeLayoutId: Int?) {
         loopJob?.cancel()
         loopJob = null
         startedRecorded = false
-        winRecorded = false
+        recordedKills = 0
+        val board = TowerDefenceRules.newRandomBoard(random, excludeLayoutId)
         _state.update {
             it.copy(
-                board = TowerDefenceRules.newBoard(),
-                cursor = TowerDefenceRules.DEFAULT_CURSOR,
+                board = board,
+                cursor = board.layout.defaultCursor,
                 selectedTowerType = TowerType.ARCHER,
                 fastForward = false,
                 running = false,
@@ -349,6 +354,7 @@ class TowerDefenceViewModel @Inject constructor(
         viewModelScope.launch {
             repository.save(
                 SavedTowerDefence(
+                    layoutId = current.board.layoutId,
                     wave = current.board.wave,
                     phase = current.board.phase,
                     gold = current.board.gold,
@@ -364,7 +370,6 @@ class TowerDefenceViewModel @Inject constructor(
                     selectedTowerType = current.selectedTowerType,
                     fastForward = current.fastForward,
                     gameOver = current.board.gameOver,
-                    won = current.board.won,
                 ),
             )
         }

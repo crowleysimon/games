@@ -2,6 +2,7 @@ package com.crowleysimon.games.towerdefence.engine
 
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.random.Random
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -80,10 +81,10 @@ enum class EnemyType(
     val reward: Int,
     val lifeCost: Int,
 ) {
-    WALKER(moveInterval = 2, baseHp = 28, reward = 6, lifeCost = 1),
-    RUNNER(moveInterval = 1, baseHp = 18, reward = 7, lifeCost = 1),
-    TANK(moveInterval = 3, baseHp = 68, reward = 12, lifeCost = 1),
-    BOSS(moveInterval = 3, baseHp = 190, reward = 35, lifeCost = 3),
+    WALKER(moveInterval = 2, baseHp = 32, reward = 5, lifeCost = 1),
+    RUNNER(moveInterval = 1, baseHp = 22, reward = 6, lifeCost = 1),
+    TANK(moveInterval = 3, baseHp = 80, reward = 11, lifeCost = 1),
+    BOSS(moveInterval = 3, baseHp = 240, reward = 32, lifeCost = 3),
 }
 
 @Serializable
@@ -109,7 +110,19 @@ data class ShotEffect(
     val type: TowerType,
 )
 
+data class TowerDefenceLayout(
+    val id: Int,
+    val name: String,
+    val path: List<Int>,
+    val defaultCursor: Int,
+) {
+    val pathSet: Set<Int> = path.toHashSet()
+    val startCell: Int = path.first()
+    val baseCell: Int = path.last()
+}
+
 data class TowerDefenceBoard(
+    val layoutId: Int = 0,
     val wave: Int = 0,
     val phase: WavePhase = WavePhase.PREP,
     val gold: Int = TowerDefenceRules.STARTING_GOLD,
@@ -123,51 +136,135 @@ data class TowerDefenceBoard(
     val nextEnemyId: Int = 1,
     val lastShots: List<ShotEffect> = emptyList(),
     val gameOver: Boolean = false,
-    val won: Boolean = false,
-)
+) {
+    val layout: TowerDefenceLayout get() = TowerDefenceRules.layoutById(layoutId)
+}
 
 object TowerDefenceRules {
     const val SIZE: Int = 9
     const val CELLS: Int = SIZE * SIZE
-    const val MAX_WAVES: Int = 15
     const val MAX_TOWER_LEVEL: Int = 3
-    const val STARTING_GOLD: Int = 80
+    const val STARTING_GOLD: Int = 65
     const val STARTING_LIVES: Int = 10
 
-    /**
-     * Winding 33-tile path across the 9x9 grid from (1,0) to (7,0), leaving
-     * three central pockets (rows 2, 4, 6) flanked by two lanes each.
-     */
-    val PATH: List<Int> = listOf(
-        // Row 1: left to right (1,0) -> (1,7)
-        9, 10, 11, 12, 13, 14, 15, 16,
-        // Col 7: down (2,7) -> (3,7)
-        25, 34,
-        // Row 3: right to left (3,6) -> (3,1)
-        33, 32, 31, 30, 29, 28,
-        // Col 1: down (4,1) -> (5,1)
-        37, 46,
-        // Row 5: left to right (5,2) -> (5,7)
-        47, 48, 49, 50, 51, 52,
-        // Col 7: down (6,7) -> (7,7)
-        61, 70,
-        // Row 7: right to left (7,6) -> (7,0)
-        69, 68, 67, 66, 65, 64, 63,
+    private fun cell(row: Int, col: Int): Int = row * SIZE + col
+
+    private fun segments(vararg points: Pair<Int, Int>): List<Int> {
+        require(points.size >= 2)
+        val result = ArrayList<Int>()
+        for (i in 0 until points.lastIndex) {
+            val (r1, c1) = points[i]
+            val (r2, c2) = points[i + 1]
+            val dr = (r2 - r1).coerceIn(-1, 1)
+            val dc = (c2 - c1).coerceIn(-1, 1)
+            require(dr == 0 || dc == 0) { "Non-orthogonal segment ($r1,$c1) -> ($r2,$c2)" }
+            var r = r1
+            var c = c1
+            if (result.isEmpty()) result.add(cell(r, c))
+            while (r != r2 || c != c2) {
+                r += dr
+                c += dc
+                result.add(cell(r, c))
+            }
+        }
+        return result
+    }
+
+    /** 12 distinct 9x9 layouts with varied entry/exit edges and buildable pockets. */
+    val LAYOUTS: List<TowerDefenceLayout> = listOf(
+        TowerDefenceLayout(
+            id = 0,
+            name = "Switchback",
+            path = segments(1 to 0, 1 to 7, 3 to 7, 3 to 1, 5 to 1, 5 to 7, 7 to 7, 7 to 0),
+            defaultCursor = cell(2, 3),
+        ),
+        TowerDefenceLayout(
+            id = 1,
+            name = "Serpent",
+            path = segments(0 to 1, 7 to 1, 7 to 3, 1 to 3, 1 to 5, 7 to 5, 7 to 7, 0 to 7),
+            defaultCursor = cell(4, 2),
+        ),
+        TowerDefenceLayout(
+            id = 2,
+            name = "Spiral",
+            path = segments(1 to 0, 1 to 7, 7 to 7, 7 to 1, 3 to 1, 3 to 5, 5 to 5, 5 to 3, 4 to 3),
+            defaultCursor = cell(2, 4),
+        ),
+        TowerDefenceLayout(
+            id = 3,
+            name = "Twin Loops",
+            path = segments(0 to 1, 3 to 1, 3 to 3, 1 to 3, 1 to 7, 5 to 7, 5 to 1, 7 to 1, 7 to 7, 8 to 7),
+            defaultCursor = cell(4, 4),
+        ),
+        TowerDefenceLayout(
+            id = 4,
+            name = "Canyon",
+            path = segments(1 to 8, 1 to 1, 3 to 1, 3 to 5, 5 to 5, 5 to 1, 7 to 1, 7 to 8),
+            defaultCursor = cell(2, 4),
+        ),
+        TowerDefenceLayout(
+            id = 5,
+            name = "Citadel",
+            path = segments(8 to 1, 1 to 1, 1 to 7, 7 to 7, 7 to 3, 3 to 3, 3 to 5, 5 to 5),
+            defaultCursor = cell(4, 4),
+        ),
+        TowerDefenceLayout(
+            id = 6,
+            name = "Hourglass",
+            path = segments(0 to 0, 0 to 2, 2 to 2, 2 to 4, 1 to 4, 1 to 7, 4 to 7, 4 to 1, 7 to 1, 7 to 7, 8 to 7),
+            defaultCursor = cell(3, 4),
+        ),
+        TowerDefenceLayout(
+            id = 7,
+            name = "Zigzag",
+            path = segments(0 to 2, 1 to 2, 1 to 6, 3 to 6, 3 to 1, 5 to 1, 5 to 7, 7 to 7, 7 to 2, 8 to 2),
+            defaultCursor = cell(2, 4),
+        ),
+        TowerDefenceLayout(
+            id = 8,
+            name = "Courtyard",
+            path = segments(0 to 4, 1 to 4, 1 to 1, 7 to 1, 7 to 3, 3 to 3, 3 to 5, 1 to 5, 1 to 7, 7 to 7, 7 to 4, 8 to 4),
+            defaultCursor = cell(4, 4),
+        ),
+        TowerDefenceLayout(
+            id = 9,
+            name = "Ramparts",
+            path = segments(1 to 8, 1 to 7, 7 to 7, 7 to 5, 1 to 5, 1 to 3, 7 to 3, 7 to 1, 0 to 1),
+            defaultCursor = cell(4, 4),
+        ),
+        TowerDefenceLayout(
+            id = 10,
+            name = "Gauntlet",
+            path = segments(1 to 0, 1 to 7, 4 to 7, 4 to 1, 7 to 1, 7 to 8),
+            defaultCursor = cell(2, 4),
+        ),
+        TowerDefenceLayout(
+            id = 11,
+            name = "Labyrinth",
+            path = segments(8 to 7, 7 to 7, 7 to 1, 5 to 1, 5 to 7, 3 to 7, 3 to 1, 1 to 1, 1 to 7, 0 to 7),
+            defaultCursor = cell(4, 4),
+        ),
     )
 
-    val PATH_SET: Set<Int> = PATH.toHashSet()
-    val START_CELL: Int = PATH.first()
-    val BASE_CELL: Int = PATH.last()
+    fun layoutById(id: Int): TowerDefenceLayout =
+        LAYOUTS.getOrElse(id) { LAYOUTS.first() }
 
-    /** Default cursor sits in the prime row-2 pocket between lanes 1 and 3. */
-    const val DEFAULT_CURSOR: Int = 2 * SIZE + 3
+    fun pickRandomLayoutId(random: Random = Random.Default, excludeId: Int? = null): Int {
+        if (LAYOUTS.size <= 1) return 0
+        val candidates = if (excludeId != null) LAYOUTS.indices.filter { it != excludeId } else LAYOUTS.indices.toList()
+        return candidates[random.nextInt(candidates.size)]
+    }
 
-    fun newBoard(): TowerDefenceBoard = TowerDefenceBoard()
+    fun newBoard(layoutId: Int = 0): TowerDefenceBoard =
+        TowerDefenceBoard(layoutId = layoutById(layoutId).id)
 
-    fun isPathCell(cell: Int): Boolean = cell in PATH_SET
+    fun newRandomBoard(random: Random = Random.Default, excludeLayoutId: Int? = null): TowerDefenceBoard =
+        newBoard(pickRandomLayoutId(random, excludeLayoutId))
+
+    fun isPathCell(board: TowerDefenceBoard, cell: Int): Boolean = cell in board.layout.pathSet
 
     fun isBuildable(board: TowerDefenceBoard, cell: Int): Boolean =
-        cell in 0 until CELLS && cell !in PATH_SET && cell !in board.towers
+        cell in 0 until CELLS && cell !in board.layout.pathSet && cell !in board.towers
 
     fun distance(cellA: Int, cellB: Int): Float {
         val dr = (cellA / SIZE - cellB / SIZE).toDouble()
@@ -218,50 +315,64 @@ object TowerDefenceRules {
         )
     }
 
+    /** Endless wave composition with interleaved enemy mixes and periodic bosses. */
     fun waveRoster(wave: Int): List<EnemyType> {
-        val w = wave.coerceIn(1, MAX_WAVES)
+        val w = wave.coerceAtLeast(1)
         return buildList {
             when (w) {
-                1 -> repeat(6) { add(EnemyType.WALKER) }
-                2 -> repeat(8) { add(EnemyType.WALKER) }
-                3 -> {
+                1 -> repeat(7) { add(EnemyType.WALKER) }
+                2 -> {
                     repeat(5) { add(EnemyType.WALKER) }
+                    repeat(3) { add(EnemyType.RUNNER) }
+                    repeat(2) { add(EnemyType.WALKER) }
+                }
+                3 -> {
+                    repeat(4) { add(EnemyType.WALKER) }
+                    add(EnemyType.TANK)
                     repeat(4) { add(EnemyType.RUNNER) }
+                    add(EnemyType.TANK)
                 }
                 4 -> {
-                    repeat(4) { add(EnemyType.WALKER) }
-                    repeat(2) { add(EnemyType.TANK) }
-                    repeat(4) { add(EnemyType.WALKER) }
+                    repeat(3) {
+                        add(EnemyType.TANK)
+                        add(EnemyType.RUNNER)
+                        add(EnemyType.WALKER)
+                        add(EnemyType.RUNNER)
+                    }
                 }
                 5 -> {
-                    repeat(4) { add(EnemyType.WALKER) }
-                    repeat(3) { add(EnemyType.RUNNER) }
+                    add(EnemyType.TANK)
+                    repeat(4) { add(EnemyType.RUNNER) }
                     add(EnemyType.BOSS)
+                    repeat(4) { add(EnemyType.WALKER) }
                 }
                 else -> {
-                    val walkers = 4 + w / 2
-                    val runners = 2 + w / 3
-                    val tanks = 1 + w / 4
-                    repeat(walkers) { add(EnemyType.WALKER) }
-                    repeat(runners) { add(EnemyType.RUNNER) }
-                    repeat(tanks) { add(EnemyType.TANK) }
-                    if (w % 5 == 0) {
-                        add(EnemyType.BOSS)
+                    val walkers = 4 + (w / 2).coerceAtMost(10)
+                    val runners = 3 + (w / 3).coerceAtMost(9)
+                    val tanks = 1 + (w / 3).coerceAtMost(8)
+                    val bosses = if (w % 5 == 0) (1 + (w - 5) / 10).coerceAtMost(4) else 0
+                    val maxGroups = maxOf(walkers, runners, tanks)
+                    for (i in 0 until maxGroups) {
+                        if (i < tanks) add(EnemyType.TANK)
+                        if (i < walkers) add(EnemyType.WALKER)
+                        if (i < runners) add(EnemyType.RUNNER)
                     }
+                    repeat(bosses) { add(EnemyType.BOSS) }
                 }
             }
         }
     }
 
+    /** Steeper endless HP curve so later waves require upgrades and synergy. */
     fun scaledHp(type: EnemyType, wave: Int): Int {
-        val multiplier = 1.0 + (wave.coerceAtLeast(1) - 1) * 0.16
+        val delta = (wave.coerceAtLeast(1) - 1).toDouble()
+        val multiplier = 1.0 + delta * 0.22 + delta * delta * 0.015
         return (type.baseHp * multiplier).roundToInt().coerceAtLeast(type.baseHp)
     }
 
     fun startNextWave(board: TowerDefenceBoard): TowerDefenceBoard {
         if (board.gameOver || board.phase == WavePhase.WAVE) return board
         val nextWave = board.wave + 1
-        if (nextWave > MAX_WAVES) return board
         return board.copy(
             wave = nextWave,
             phase = WavePhase.WAVE,
@@ -274,12 +385,13 @@ object TowerDefenceRules {
     fun step(board: TowerDefenceBoard): TowerDefenceBoard {
         if (board.gameOver || board.phase != WavePhase.WAVE) return board
 
+        val path = board.layout.path
         var spawnQueue = board.spawnQueue
         var spawnCooldown = board.spawnCooldown
         var nextEnemyId = board.nextEnemyId
         val activeEnemies = board.enemies.toMutableList()
 
-        // 1. Spawn next enemy if ready
+        // 1. Spawn next enemy if ready (tightens slightly on higher waves)
         if (spawnQueue.isNotEmpty()) {
             if (spawnCooldown <= 0) {
                 val type = spawnQueue.first()
@@ -296,7 +408,11 @@ object TowerDefenceRules {
                         slowTicks = 0,
                     ),
                 )
-                spawnCooldown = if (type == EnemyType.TANK || type == EnemyType.BOSS) 3 else 2
+                spawnCooldown = when {
+                    type == EnemyType.TANK || type == EnemyType.BOSS -> if (board.wave >= 15) 2 else 3
+                    board.wave >= 10 -> 1
+                    else -> 2
+                }
             } else {
                 spawnCooldown -= 1
             }
@@ -310,7 +426,7 @@ object TowerDefenceRules {
             val nextMoveCooldown = enemy.moveCooldown - 1
             if (nextMoveCooldown <= 0) {
                 val nextIndex = enemy.pathIndex + 1
-                if (nextIndex >= PATH.size) {
+                if (nextIndex >= path.size) {
                     lives = (lives - enemy.type.lifeCost).coerceAtLeast(0)
                 } else {
                     val resetInterval = enemy.type.moveInterval + if (enemy.slowTicks > 0) 1 else 0
@@ -341,7 +457,6 @@ object TowerDefenceRules {
                 nextEnemyId = nextEnemyId,
                 lastShots = emptyList(),
                 gameOver = true,
-                won = false,
             )
         }
 
@@ -362,7 +477,7 @@ object TowerDefenceRules {
                 .asSequence()
                 .filter { enemy ->
                     val currentHp = enemy.hp - (damageById[enemy.id] ?: 0)
-                    currentHp > 0 && distance(tower.cell, PATH[enemy.pathIndex]) <= range
+                    currentHp > 0 && distance(tower.cell, path[enemy.pathIndex]) <= range
                 }
                 .maxWithOrNull(compareBy<Enemy> { it.pathIndex }.thenByDescending { -it.hp })
 
@@ -371,14 +486,14 @@ object TowerDefenceRules {
                 continue
             }
 
-            val targetCell = PATH[target.pathIndex]
+            val targetCell = path[target.pathIndex]
             shots.add(ShotEffect(fromCell = tower.cell, toCell = targetCell, type = tower.type))
             updatedTowers[tower.cell] = tower.copy(cooldown = tower.type.fireCooldown)
 
             val dmg = tower.damage()
             if (tower.type.splashRadius > 0f) {
                 for (enemy in movedEnemies) {
-                    val enemyCell = PATH[enemy.pathIndex]
+                    val enemyCell = path[enemy.pathIndex]
                     if (distance(targetCell, enemyCell) <= tower.type.splashRadius) {
                         damageById[enemy.id] = (damageById[enemy.id] ?: 0) + dmg
                     }
@@ -409,28 +524,12 @@ object TowerDefenceRules {
             }
         }
 
-        // 5. Check wave completion
+        // 5. Check wave completion (endless: always returns to PREP for next wave)
         val waveCleared = spawnQueue.isEmpty() && survivingEnemies.isEmpty()
         if (waveCleared) {
-            gold += 15 + board.wave * 3
+            gold += 12 + (board.wave * 2).coerceAtMost(40)
             score += board.wave * 25
             val clearedTowers = updatedTowers.mapValues { (_, t) -> t.copy(cooldown = 0) }
-            if (board.wave >= MAX_WAVES) {
-                return board.copy(
-                    gold = gold,
-                    lives = lives,
-                    score = score,
-                    kills = kills,
-                    towers = clearedTowers,
-                    enemies = emptyList(),
-                    spawnQueue = emptyList(),
-                    spawnCooldown = 0,
-                    nextEnemyId = nextEnemyId,
-                    lastShots = shots,
-                    gameOver = true,
-                    won = true,
-                )
-            }
             return board.copy(
                 phase = WavePhase.PREP,
                 gold = gold,

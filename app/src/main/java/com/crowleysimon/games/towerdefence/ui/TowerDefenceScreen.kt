@@ -104,7 +104,7 @@ fun TowerDefenceScreen(
     }
 
     val focusedTower = state.board.towers[state.cursor]
-    val cursorOnPath = TowerDefenceRules.isPathCell(state.cursor)
+    val cursorOnPath = TowerDefenceRules.isPathCell(state.board, state.cursor)
 
     Column(
         modifier = modifier
@@ -191,7 +191,7 @@ fun TowerDefenceScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.td_hud_wave, state.board.wave, TowerDefenceRules.MAX_WAVES),
+                text = stringResource(R.string.td_hud_wave, state.board.wave),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -332,9 +332,6 @@ private fun statusMessage(
     focusedTower: Tower?,
     cursorOnPath: Boolean,
 ): String {
-    if (state.board.won) {
-        return stringResource(R.string.td_status_won, state.board.score)
-    }
     if (state.board.gameOver) {
         return stringResource(R.string.td_status_lost, state.board.wave, state.board.score)
     }
@@ -371,7 +368,7 @@ private fun statusMessage(
     if (cursorOnPath) {
         return when {
             state.board.phase == WavePhase.PREP ->
-                stringResource(R.string.td_status_path_prep, state.board.wave + 1)
+                stringResource(R.string.td_status_path_prep, state.board.layout.name, state.board.wave + 1)
             !state.running ->
                 stringResource(R.string.td_status_path_paused)
             else ->
@@ -389,17 +386,18 @@ private fun TowerDefenceBoardGrid(
     onSelectCell: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rangePreview = remember(cursor, board.towers, selectedTowerType) {
+    val layout = board.layout
+    val rangePreview = remember(cursor, board.layoutId, board.towers, selectedTowerType) {
         val tower = board.towers[cursor]
         when {
             tower != null -> TowerDefenceRules.cellsInRange(cursor, tower.range())
-            !TowerDefenceRules.isPathCell(cursor) -> TowerDefenceRules.cellsInRange(cursor, selectedTowerType.range)
+            !TowerDefenceRules.isPathCell(board, cursor) -> TowerDefenceRules.cellsInRange(cursor, selectedTowerType.range)
             else -> emptySet()
         }
     }
 
-    val enemiesByCell = remember(board.enemies) {
-        board.enemies.groupBy { TowerDefenceRules.PATH[it.pathIndex] }
+    val enemiesByCell = remember(board.enemies, board.layoutId) {
+        board.enemies.groupBy { layout.path[it.pathIndex] }
     }
 
     val archerColor = MaterialTheme.colorScheme.primary
@@ -418,7 +416,7 @@ private fun TowerDefenceBoardGrid(
                     for (col in 0 until TowerDefenceRules.SIZE) {
                         val cell = row * TowerDefenceRules.SIZE + col
                         val isCursor = cell == cursor
-                        val isPath = cell in TowerDefenceRules.PATH_SET
+                        val isPath = cell in layout.pathSet
                         val inRange = cell in rangePreview
                         val tower = board.towers[cell]
                         val cellEnemies = enemiesByCell[cell].orEmpty()
@@ -429,8 +427,8 @@ private fun TowerDefenceBoardGrid(
                                 TowerType.FROST -> frostColor
                                 TowerType.CANNON -> cannonColor
                             }
-                            cell == TowerDefenceRules.START_CELL -> MaterialTheme.colorScheme.primaryContainer
-                            cell == TowerDefenceRules.BASE_CELL -> MaterialTheme.colorScheme.errorContainer
+                            cell == layout.startCell -> MaterialTheme.colorScheme.primaryContainer
+                            cell == layout.baseCell -> MaterialTheme.colorScheme.errorContainer
                             isPath -> MaterialTheme.colorScheme.surfaceContainerHighest
                             else -> MaterialTheme.colorScheme.surfaceContainerLowest
                         }
@@ -474,13 +472,13 @@ private fun TowerDefenceBoardGrid(
                                     enemyColor = enemyColor,
                                     slowColor = frostColor,
                                 )
-                                cell == TowerDefenceRules.START_CELL -> Text(
+                                cell == layout.startCell -> Text(
                                     text = "S",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
-                                cell == TowerDefenceRules.BASE_CELL -> Text(
+                                cell == layout.baseCell -> Text(
                                     text = "♥",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,

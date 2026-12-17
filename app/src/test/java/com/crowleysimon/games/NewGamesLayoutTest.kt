@@ -225,6 +225,7 @@ class NewGamesLayoutTest {
         val vm = TowerDefenceViewModel(
             TowerDefenceRepository(MemoryStore<SavedTowerDefence?>(null)),
             StatsTowerDefenceRepository(MemoryStore(StatsTowerDefence())),
+            Random(5),
         )
         composeRule.setContent { TowerDefenceScreen(viewModel = vm) }
         composeRule.waitForIdle()
