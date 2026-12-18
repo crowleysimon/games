@@ -189,7 +189,10 @@ fun GamesRoot(navigator: Navigator, controller: AppController) {
                                 canUndo = gameState.canUndo,
                                 gameOver = gameState.gameOver,
                                 started = gameState.started,
-                                onUndo = { gameViewModel.undo() },
+                                onUndo = {
+                                    gameViewModel.undo()
+                                    navigator.pop()
+                                },
                                 onNewGame = {
                                     gameViewModel.newGame()
                                     navigator.pop()

@@ -1,6 +1,7 @@
 package com.crowleysimon.games.sudoku.ui.screens.more
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.datastore.core.DataStore
@@ -122,5 +123,55 @@ class MoreScreenSmokeTest {
         composeRule.setContent { MoreScreen(viewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("1 Undo").assertExists()
+    }
+
+    @Test
+    fun undoCallsOnBack() {
+        val vm = newVm()
+        val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
+        vm.selectCell(emptyIndex)
+        vm.placeDigit(5)
+        var backCalls = 0
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = { backCalls++ }) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 Undo").performClick()
+        composeRule.runOnIdle {
+            assertEquals(0, vm.state.value.entries[emptyIndex])
+            assertEquals(1, backCalls)
+        }
+    }
+
+    @Test
+    fun eraseCellCallsVmAndOnBack() {
+        val vm = newVm()
+        val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
+        vm.selectCell(emptyIndex)
+        vm.placeDigit(5)
+        var backCalls = 0
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = { backCalls++ }) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2 Erase cell").performClick()
+        composeRule.runOnIdle {
+            assertEquals(0, vm.state.value.entries[emptyIndex])
+            assertEquals(1, backCalls)
+        }
+    }
+
+    @Test
+    fun confirmRestartCallsVmAndOnBack() {
+        val vm = newVm()
+        val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
+        vm.selectCell(emptyIndex)
+        vm.placeDigit(5)
+        var backCalls = 0
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = { backCalls++ }) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("3 Restart").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("confirm-action").performClick()
+        composeRule.runOnIdle {
+            assertEquals(0, vm.state.value.entries[emptyIndex])
+            assertEquals(1, backCalls)
+        }
     }
 }

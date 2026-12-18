@@ -54,7 +54,7 @@ fun MoreScreen(
     val settingsLabel = stringResource(R.string.more_action_settings)
 
     val actions = remember(
-        vm, canUndo, undoLabel, eraseLabel, restartLabel, newGameLabel, settingsLabel, inProgress,
+        vm, canUndo, undoLabel, eraseLabel, restartLabel, newGameLabel, settingsLabel, inProgress, onBack,
     ) {
         buildList {
             if (canUndo) {
@@ -62,7 +62,10 @@ fun MoreScreen(
                     MoreAction(
                         key = "undo",
                         label = undoLabel,
-                        action = { vm?.undo() },
+                        action = {
+                            vm?.undo()
+                            onBack()
+                        },
                     ),
                 )
             }
@@ -70,7 +73,10 @@ fun MoreScreen(
                 MoreAction(
                     key = "erase",
                     label = eraseLabel,
-                    action = { vm?.clearCell() },
+                    action = {
+                        vm?.clearCell()
+                        onBack()
+                    },
                 ),
             )
             add(
@@ -123,6 +129,7 @@ fun MoreScreen(
             onConfirm = {
                 vm?.restart()
                 showRestart = false
+                onBack()
             },
             onDismiss = { showRestart = false },
         )
