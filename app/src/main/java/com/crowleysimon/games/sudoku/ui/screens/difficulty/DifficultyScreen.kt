@@ -72,7 +72,10 @@ fun DifficultyScreen(
                 onConfirm = { confirm(it) },
                 numberedItems = difficulties.size.coerceAtMost(9),
             ) { difficulty, focused ->
-                FocusableRow(focused = focused, onClick = { confirm(difficulty) }) {
+                FocusableRow(
+                    focused = focused && pendingDifficulty == null,
+                    onClick = { confirm(difficulty) },
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

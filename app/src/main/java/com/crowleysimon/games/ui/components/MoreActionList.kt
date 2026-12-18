@@ -23,6 +23,7 @@ fun MoreActionList(
     selectedIndex: Int,
     onSelectedIndexChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    selectionVisible: Boolean = true,
 ) {
     val indexed = actions.mapIndexed { index, action -> index to action }
     DpadList(
@@ -35,7 +36,7 @@ fun MoreActionList(
         numberedItems = indexed.size.coerceAtMost(9),
     ) { (index, item), focused ->
         FocusableRow(
-            focused = focused,
+            focused = focused && selectionVisible,
             shortcutNumber = shortcutNumberFor(index),
             hideShortcutSemantics = true,
             onClick = item.action,

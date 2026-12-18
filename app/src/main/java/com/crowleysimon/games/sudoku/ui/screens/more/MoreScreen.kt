@@ -114,6 +114,7 @@ fun MoreScreen(
                 actions = actions,
                 selectedIndex = selectedIndex.coerceIn(0, actions.lastIndex),
                 onSelectedIndexChange = { selectedIndex = it },
+                selectionVisible = !showRestart && !showNewGame,
             )
         }
 

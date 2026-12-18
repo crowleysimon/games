@@ -62,6 +62,7 @@ fun MoreTowerDefenceScreen(
                 actions = actions,
                 selectedIndex = selectedIndex.coerceIn(0, maxOf(0, actions.lastIndex)),
                 onSelectedIndexChange = { selectedIndex = it },
+                selectionVisible = !confirmNewGame,
             )
         }
         HintBar(hints = emptyList())

@@ -1,5 +1,7 @@
 package com.crowleysimon.games.sudoku.ui.screens.more
 
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +14,7 @@ import com.crowleysimon.games.sudoku.data.SavedGameSerializer
 import com.crowleysimon.games.sudoku.data.StatsRepository
 import com.crowleysimon.games.sudoku.data.StatsSerializer
 import com.crowleysimon.games.sudoku.game.Difficulty
+import com.crowleysimon.games.sudoku.ui.screens.difficulty.DifficultyScreen
 import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
 import java.io.File
 import java.time.Clock
@@ -173,5 +176,36 @@ class MoreScreenSmokeTest {
             assertEquals(0, vm.state.value.entries[emptyIndex])
             assertEquals(1, backCalls)
         }
+    }
+
+    @Test
+    fun suppressesRowSelectionWhileRestartDialogOpen() {
+        val vm = newVm()
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(1)
+
+        composeRule.onNodeWithText("2 Restart").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(0)
+
+        composeRule.onNodeWithTag("confirm-cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun difficultyScreenSuppressesRowSelectionWhileConfirmDialogOpen() {
+        composeRule.setContent { DifficultyScreen(hasSavedGame = true, onStart = {}) }
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(1)
+
+        composeRule.onNodeWithText("EASY").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(0)
+
+        composeRule.onNodeWithTag("confirm-cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(1)
     }
 }
