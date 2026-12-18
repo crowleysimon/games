@@ -34,12 +34,15 @@ import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
 fun DifficultyScreen(
     modifier: Modifier = Modifier,
     hasSavedGame: Boolean = false,
+    defaultDifficulty: Difficulty = Difficulty.EASY,
     onStart: (Difficulty) -> Unit = {},
     onBack: () -> Unit = {},
     gameViewModel: GameViewModel? = null,
 ) {
     val difficulties = Difficulty.entries
-    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedIndex by rememberSaveable(defaultDifficulty) {
+        mutableIntStateOf(difficulties.indexOf(defaultDifficulty).coerceAtLeast(0))
+    }
     var pendingDifficulty by remember { mutableStateOf<Difficulty?>(null) }
 
     val startNow: (Difficulty) -> Unit = { difficulty ->

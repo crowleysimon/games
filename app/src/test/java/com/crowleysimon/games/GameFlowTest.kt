@@ -14,7 +14,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.games.game2048.data.Game2048Repository
 import com.crowleysimon.games.game2048.ui.Game2048ViewModel
+import com.crowleysimon.games.settings.SettingsStore
 import com.crowleysimon.games.sudoku.data.GameRepository
+import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -65,6 +67,9 @@ class GameFlowTest {
 
     @Inject
     lateinit var game2048Repository: Game2048Repository
+
+    @Inject
+    lateinit var settingsStore: SettingsStore
 
     private val activity get() = composeRule.activity
 
@@ -363,5 +368,23 @@ class GameFlowTest {
         press(KeyEvent.KEYCODE_BACK)
         awaitText(str(R.string.title_hub))
         composeRule.onAllNodesWithText(str(R.string.title_hub)).assertCountEquals(1)
+    }
+
+    @Test
+    fun difficultyScreenPreselectsConfiguredDefaultDifficulty() {
+        runBlocking { settingsStore.setDefaultDifficulty(Difficulty.HARD) }
+
+        openSudoku()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        awaitText(str(R.string.title_difficulty))
+        assertTrue(
+            "configured default difficulty loaded",
+            pumpUntil { gameViewModel().settings.value.defaultDifficulty == Difficulty.HARD },
+        )
+        pump()
+
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue("the game grid is up", pumpUntil { cellCount() == 81 })
+        assertEquals(Difficulty.HARD, gameViewModel().state.value.difficulty)
     }
 }

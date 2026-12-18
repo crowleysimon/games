@@ -73,6 +73,7 @@ import com.crowleysimon.games.ui.nav.Screen
 import com.crowleysimon.games.ui.nav.saveKey
 import com.crowleysimon.games.ui.screens.hub.HubScreen
 import com.crowleysimon.games.ui.screens.hub.HubViewModel
+import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.sudoku.ui.screens.complete.CompleteScreen
 import com.crowleysimon.games.sudoku.ui.screens.difficulty.DifficultyScreen
 import com.crowleysimon.games.sudoku.ui.screens.game.GameScreen
@@ -647,8 +648,11 @@ fun GamesRoot(navigator: Navigator, controller: AppController) {
                             hiltViewModel<com.crowleysimon.games.sudoku.ui.screens.home.SudokuHomeViewModel>()
                         } else null
                         val hasSavedGame = homeViewModel?.hasSavedGame?.collectAsState()?.value ?: false
+                        val defaultDifficulty = gameViewModel?.settings?.collectAsState()?.value?.defaultDifficulty
+                            ?: Difficulty.EASY
                         DifficultyScreen(
                             hasSavedGame = hasSavedGame,
+                            defaultDifficulty = defaultDifficulty,
                             gameViewModel = gameViewModel,
                             onStart = {
                                 // Rebuild as Hub -> Sudoku -> Game so Back from a
