@@ -224,10 +224,6 @@ private fun handleGameKey(
             viewModel.moveSelection(0, 1)
             true
         }
-        Key.DirectionCenter, Key.Enter -> {
-            if (isInitialPress(event.nativeKeyEvent.repeatCount)) viewModel.toggleNotesMode()
-            true
-        }
         Key.Call -> {
             if (isInitialPress(event.nativeKeyEvent.repeatCount)) viewModel.hint()
             true

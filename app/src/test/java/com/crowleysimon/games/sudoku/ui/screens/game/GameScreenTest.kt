@@ -249,4 +249,21 @@ class GameScreenTest {
         composeRule.onRoot().performKeyInput { pressKey(Key.Three) }
         composeRule.runOnIdle { assertEquals(Difficulty.HARD, vm.state.value.difficulty) }
     }
+
+    @Test
+    fun okKeyDoesNotToggleNotesMode() {
+        val vm = newVm()
+        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertFalse(vm.state.value.notesMode) }
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.runOnIdle { assertFalse(vm.state.value.notesMode) }
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.Enter) }
+        composeRule.runOnIdle { assertFalse(vm.state.value.notesMode) }
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.Pound) }
+        composeRule.runOnIdle { assertTrue(vm.state.value.notesMode) }
+    }
 }
