@@ -144,6 +144,10 @@ fun SettingsScreen(
             ) { (index, item), focused ->
                 FocusableRow(
                     focused = focused,
+                    onClick = {
+                        selected = index
+                        item.action?.invoke()
+                    },
                     shortcutNumber = shortcutNumberFor(index),
                     hideShortcutSemantics = true,
                 ) {
@@ -159,13 +163,18 @@ fun SettingsScreen(
             }
         }
 
+        val focusedAdjust = numbered.getOrNull(selected.coerceIn(0, numbered.lastIndex))?.second?.adjust
         HintBar(
-            hints = listOf(
-                Hint(
-                    stringResource(R.string.settings_hint_key_adjust),
-                    stringResource(R.string.settings_hint_label_adjust),
-                ) { numbered.getOrNull(selected)?.second?.adjust?.invoke(1) },
-            ),
+            hints = if (focusedAdjust != null) {
+                listOf(
+                    Hint(
+                        stringResource(R.string.settings_hint_key_adjust),
+                        stringResource(R.string.settings_hint_label_adjust),
+                    ) { focusedAdjust(1) },
+                )
+            } else {
+                emptyList()
+            },
         )
     }
 }
