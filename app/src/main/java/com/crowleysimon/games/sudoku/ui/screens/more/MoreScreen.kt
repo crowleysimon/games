@@ -38,6 +38,7 @@ fun MoreScreen(
 ) {
     val vm = viewModel ?: gameViewModel
     val state by (vm?.state?.collectAsState() ?: remember { mutableStateOf<GameState?>(null) })
+    val canUndo = state?.let { it.undoStack.isNotEmpty() && !it.completed } ?: false
     val inProgress = state?.let { s ->
         !s.completed && (s.entries.any { it != 0 } || s.notes.any { it != 0 } || s.undoStack.isNotEmpty())
     } ?: true
@@ -53,36 +54,48 @@ fun MoreScreen(
     val settingsLabel = stringResource(R.string.more_action_settings)
 
     val actions = remember(
-        vm, undoLabel, eraseLabel, restartLabel, newGameLabel, settingsLabel, inProgress,
+        vm, canUndo, undoLabel, eraseLabel, restartLabel, newGameLabel, settingsLabel, inProgress,
     ) {
-        listOf(
-            MoreAction(
-                key = "undo",
-                label = undoLabel,
-                action = { vm?.undo() },
-            ),
-            MoreAction(
-                key = "erase",
-                label = eraseLabel,
-                action = { vm?.clearCell() },
-            ),
-            MoreAction(
-                key = "restart",
-                label = restartLabel,
-                action = { showRestart = true },
-                error = true,
-            ),
-            MoreAction(
-                key = "new_game",
-                label = newGameLabel,
-                action = { onNewGame() },
-            ),
-            MoreAction(
-                key = "settings",
-                label = settingsLabel,
-                action = { onSettings() },
-            ),
-        )
+        buildList {
+            if (canUndo) {
+                add(
+                    MoreAction(
+                        key = "undo",
+                        label = undoLabel,
+                        action = { vm?.undo() },
+                    ),
+                )
+            }
+            add(
+                MoreAction(
+                    key = "erase",
+                    label = eraseLabel,
+                    action = { vm?.clearCell() },
+                ),
+            )
+            add(
+                MoreAction(
+                    key = "restart",
+                    label = restartLabel,
+                    action = { showRestart = true },
+                    error = true,
+                ),
+            )
+            add(
+                MoreAction(
+                    key = "new_game",
+                    label = newGameLabel,
+                    action = { onNewGame() },
+                ),
+            )
+            add(
+                MoreAction(
+                    key = "settings",
+                    label = settingsLabel,
+                    action = { onSettings() },
+                ),
+            )
+        }
     }
 
     Column(

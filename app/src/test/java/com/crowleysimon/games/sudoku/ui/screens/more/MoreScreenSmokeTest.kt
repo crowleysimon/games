@@ -78,18 +78,34 @@ class MoreScreenSmokeTest {
         val vm = newVm()
         composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Undo", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("1 Erase cell").assertExists()
+        composeRule.onNodeWithText("2 Restart").assertExists()
+        composeRule.onNodeWithText("3 New game").assertExists()
+        composeRule.onNodeWithText("4 Settings").assertExists()
+    }
+
+    @Test
+    fun hidesUndoWhenUndoStackEmpty() {
+        val vm = newVm()
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Undo", substring = true).assertDoesNotExist()
+
+        val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
+        composeRule.runOnIdle {
+            vm.selectCell(emptyIndex)
+            vm.placeDigit(5)
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("1 Undo").assertExists()
-        composeRule.onNodeWithText("2 Erase cell").assertExists()
-        composeRule.onNodeWithText("3 Restart").assertExists()
-        composeRule.onNodeWithText("4 New game").assertExists()
-        composeRule.onNodeWithText("5 Settings").assertExists()
     }
 
     @Test
     fun undoCallsVm() {
         val vm = newVm()
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
-        vm.moveSelection(emptyIndex / 9, emptyIndex % 9)
+        vm.selectCell(emptyIndex)
         vm.placeDigit(5)
         composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
         composeRule.waitForIdle()
@@ -100,6 +116,9 @@ class MoreScreenSmokeTest {
     @Test
     fun viewModelParamAlias() {
         val vm = newVm()
+        val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
+        vm.selectCell(emptyIndex)
+        vm.placeDigit(5)
         composeRule.setContent { MoreScreen(viewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("1 Undo").assertExists()
