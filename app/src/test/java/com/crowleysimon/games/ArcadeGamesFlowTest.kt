@@ -192,6 +192,30 @@ class ArcadeGamesFlowTest {
     }
 
     @Test
+    fun heldMastermindDigitAndBackspaceCollapseToSingleAction() {
+        driver.awaitText(driver.str(R.string.game_mastermind_subtitle))
+
+        // Hub row 7 = Mastermind.
+        driver.press(KeyEvent.KEYCODE_7)
+        driver.awaitText(driver.str(R.string.mastermind_guesses, 0, 8))
+
+        val vm = ViewModelProvider(composeRule.activity)[MastermindViewModel::class.java]
+        assertTrue("secret generated", driver.pumpUntil { vm.state.value.secret.size == 4 })
+
+        driver.press(KeyEvent.KEYCODE_1)
+        driver.press(KeyEvent.KEYCODE_2)
+        assertEquals(listOf(1, 2), vm.state.value.currentInput)
+
+        // Holding clear must delete exactly one digit, not the whole guess.
+        driver.held(KeyEvent.KEYCODE_0, repeats = 3)
+        assertEquals("held clear deleted exactly one digit", listOf(1), vm.state.value.currentInput)
+
+        // Holding digit 3 must append it once, not fill the remaining slots.
+        driver.held(KeyEvent.KEYCODE_3, repeats = 3)
+        assertEquals("held digit 3 appended exactly once", listOf(1, 3), vm.state.value.currentInput)
+    }
+
+    @Test
     fun minesweeperFlagsRevealsPersistsAndOpensStats() {
         driver.awaitText(driver.str(R.string.game_minesweeper_subtitle))
 

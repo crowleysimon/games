@@ -80,13 +80,41 @@ fun MastermindScreen(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
-                    Key.One, Key.NumPad1 -> { viewModel.appendDigit(1); true }
-                    Key.Two, Key.NumPad2 -> { viewModel.appendDigit(2); true }
-                    Key.Three, Key.NumPad3 -> { viewModel.appendDigit(3); true }
-                    Key.Four, Key.NumPad4 -> { viewModel.appendDigit(4); true }
-                    Key.Five, Key.NumPad5 -> { viewModel.appendDigit(5); true }
-                    Key.Six, Key.NumPad6 -> { viewModel.appendDigit(6); true }
-                    Key.Zero, Key.NumPad0, Key.Backspace -> { viewModel.backspace(); true }
+                    Key.One, Key.NumPad1 -> {
+                        if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
+                        viewModel.appendDigit(1)
+                        true
+                    }
+                    Key.Two, Key.NumPad2 -> {
+                        if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
+                        viewModel.appendDigit(2)
+                        true
+                    }
+                    Key.Three, Key.NumPad3 -> {
+                        if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
+                        viewModel.appendDigit(3)
+                        true
+                    }
+                    Key.Four, Key.NumPad4 -> {
+                        if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
+                        viewModel.appendDigit(4)
+                        true
+                    }
+                    Key.Five, Key.NumPad5 -> {
+                        if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
+                        viewModel.appendDigit(5)
+                        true
+                    }
+                    Key.Six, Key.NumPad6 -> {
+                        if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
+                        viewModel.appendDigit(6)
+                        true
+                    }
+                    Key.Zero, Key.NumPad0, Key.Backspace -> {
+                        if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
+                        viewModel.backspace()
+                        true
+                    }
                     Key.DirectionCenter, Key.Enter -> {
                         if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
                         if (state.gameOver) {
