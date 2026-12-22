@@ -33,6 +33,7 @@ fun MoreFifteenScreen(
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
     var confirmNewGame by remember { mutableStateOf(false) }
+    var confirmRestart by remember { mutableStateOf(false) }
 
     val undoLabel = stringResource(R.string.more_action_undo)
     val restartLabel = stringResource(R.string.more_action_restart)
@@ -46,7 +47,7 @@ fun MoreFifteenScreen(
                 add(MoreAction(key = "undo", label = undoLabel, action = onUndo))
             }
             if (started && !won) {
-                add(MoreAction(key = "restart", label = restartLabel, action = onRestart))
+                add(MoreAction(key = "restart", label = restartLabel, action = { confirmRestart = true }))
             }
             add(
                 MoreAction(
@@ -67,10 +68,24 @@ fun MoreFifteenScreen(
                 actions = actions,
                 selectedIndex = selectedIndex.coerceIn(0, maxOf(0, actions.lastIndex)),
                 onSelectedIndexChange = { selectedIndex = it },
-                selectionVisible = !confirmNewGame,
+                selectionVisible = !confirmNewGame && !confirmRestart,
             )
         }
         HintBar(hints = emptyList())
+    }
+
+    if (confirmRestart) {
+        ConfirmDialog(
+            title = stringResource(R.string.more_restart_title),
+            message = stringResource(R.string.more_restart_message),
+            confirmLabel = stringResource(R.string.more_restart_confirm),
+            cancelLabel = stringResource(R.string.common_cancel),
+            onConfirm = {
+                confirmRestart = false
+                onRestart()
+            },
+            onDismiss = { confirmRestart = false },
+        )
     }
 
     if (confirmNewGame) {
