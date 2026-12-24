@@ -2,32 +2,55 @@ package com.crowleysimon.games.sudoku.game
 
 import kotlin.random.Random
 
+/** MRV backtracking Sudoku solver. The synchronous overload is retained for pure rules tests. */
 object Solver {
+    /** Budget exhaustion is distinct from an unsolvable puzzle. */
+    class BudgetExceeded : Exception("Sudoku solver work budget exceeded")
 
-    fun solve(grid: IntArray, rng: Random = Random.Default): IntArray? {
-        if (grid.size != 81) return null
-        val g = grid.copyOf()
-        if (SudokuRules.conflicts(g).isNotEmpty()) return null
-        // validate givens range
-        for (v in g) if (v !in 0..9) return null
-        return if (backtrack(g, rng)) g else null
+    /** Node/deadline bounds plus a read-only cancellation checkpoint supplied by the worker. */
+    class WorkBudget(
+        private val maxNodes: Long = 3_000_000L,
+        timeBudgetMs: Long = 15_000L,
+        private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+        private val deadlineMs: Long = nowMs() + timeBudgetMs,
+        private val checkpoint: () -> Unit = {},
+    ) {
+        private var nodes = 0L
+
+        /** Read-only checkpoint: the worker's callback can throw cancellation, never mutate the grid. */
+        fun ensureActive() = checkpoint()
+
+        fun tick() {
+            nodes++
+            if (nodes > maxNodes || nowMs() >= deadlineMs) {
+                throw BudgetExceeded()
+            }
+            if (nodes % 128L == 0L) checkpoint()
+        }
     }
 
-    fun hasUniqueSolution(grid: IntArray): Boolean {
-        if (grid.size != 81) return false
+    fun solve(grid: IntArray, rng: Random = Random.Default): IntArray? = solve(grid, rng, null)
+
+    fun solve(grid: IntArray, rng: Random = Random.Default, budget: WorkBudget?): IntArray? {
+        if (grid.size != 81 || SudokuRules.conflicts(grid).isNotEmpty() || grid.any { it !in 0..9 }) return null
         val g = grid.copyOf()
-        if (SudokuRules.conflicts(g).isNotEmpty()) return false
-        for (v in g) if (v !in 0..9) return false
-        return countSolutions(g) == 1
+        return if (backtrack(g, rng, budget)) g else null
     }
 
-    private fun backtrack(g: IntArray, rng: Random): Boolean {
+    fun hasUniqueSolution(grid: IntArray): Boolean = hasUniqueSolution(grid, null)
+
+    fun hasUniqueSolution(grid: IntArray, budget: WorkBudget?): Boolean {
+        if (grid.size != 81 || SudokuRules.conflicts(grid).isNotEmpty() || grid.any { it !in 0..9 }) return false
+        return countSolutions(grid, budget) == 1
+    }
+
+    private fun backtrack(g: IntArray, rng: Random, budget: WorkBudget?): Boolean {
+        budget?.tick()
         val cell = selectEmpty(g, rng) ?: return true
         val idx = cell.first
-        val cands = cell.second
-        for (d in cands) {
+        for (d in cell.second) {
             g[idx] = d
-            if (backtrack(g, rng)) return true
+            if (backtrack(g, rng, budget)) return true
             g[idx] = 0
         }
         return false
@@ -42,8 +65,6 @@ object Solver {
             if (bestCands == null || cands.size < bestCands.size) {
                 bestIdx = i
                 bestCands = cands
-                // A dead-end cell short-circuits: no other cell can be fewer
-                // than zero candidates, and the caller must see it to fail fast.
                 if (cands.isEmpty()) break
             }
         }
@@ -51,32 +72,24 @@ object Solver {
         return bestIdx to (bestCands ?: emptyList())
     }
 
-    private fun candidates(g: IntArray, index: Int, rng: Random = Random.Default): List<Int> {
-        val result = mutableListOf<Int>()
-        for (d in 1..9) {
-            if (SudokuRules.isValid(g, index, d)) result.add(d)
-        }
-        result.shuffle(rng)
-        return result
-    }
+    private fun candidates(g: IntArray, index: Int, rng: Random = Random.Default): List<Int> =
+        (1..9).filter { SudokuRules.isValid(g, index, it) }.shuffled(rng)
 
-    private fun countSolutions(g: IntArray): Int {
+    private fun countSolutions(g: IntArray, budget: WorkBudget?): Int {
         var count = 0
         fun rec(): Boolean {
+            budget?.tick()
             val cell = selectEmpty(g) ?: run {
                 count++
                 return count >= 2
             }
-            val idx = cell.first
-            val cands = cell.second
-            if (cands.isEmpty()) return false
-            for (d in cands) {
-                g[idx] = d
+            for (d in cell.second) {
+                g[cell.first] = d
                 if (rec()) {
-                    g[idx] = 0
+                    g[cell.first] = 0
                     return true
                 }
-                g[idx] = 0
+                g[cell.first] = 0
             }
             return false
         }

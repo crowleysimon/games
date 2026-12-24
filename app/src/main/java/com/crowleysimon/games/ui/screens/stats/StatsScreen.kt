@@ -51,6 +51,8 @@ fun StatsScreen(
 ) {
     val stats by (viewModel?.stats)?.collectAsState()
         ?: remember { mutableStateOf(Stats()) }
+    val readFailed by (viewModel?.readFailed)?.collectAsState()
+        ?: remember { mutableStateOf(false) }
 
     val emptyBestTime = stringResource(R.string.stats_no_best_time)
     val rows = Difficulty.entries.map { difficulty ->
@@ -75,9 +77,16 @@ fun StatsScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(title = stringResource(R.string.title_stats))
+        if (readFailed) {
+            Text(stringResource(R.string.stats_read_failed),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.fillMaxWidth().padding(16.dp))
+        }
 
         Box(modifier = Modifier.weight(1f)) {
-            if (!hasStats) {
+            if (readFailed) {
+                EmptyState(title = stringResource(R.string.stats_unavailable), modifier = Modifier.fillMaxSize())
+            } else if (!hasStats) {
                 EmptyState(
                     title = stringResource(R.string.stats_empty),
                     modifier = Modifier.fillMaxSize(),

@@ -47,6 +47,17 @@ class NavigatorTest {
     }
 
     @Test
+    fun completeSaveKeyRoundTripsNewBest() {
+        val screen = Screen.Complete(
+            elapsedMs = 60_000L,
+            difficulty = com.crowleysimon.games.sudoku.game.Difficulty.HARD,
+            isNewBest = true,
+        )
+        assertEquals(screen, screenFromSaveKey(screen.saveKey()))
+        assertEquals(null, screenFromSaveKey("complete-HARD-1000-invalid"))
+    }
+
+    @Test
     fun completeSaveKeyDistinguishesResults() {
         assertTrue(Screen.Complete(1_000L).saveKey() != Screen.Complete(2_000L).saveKey())
     }

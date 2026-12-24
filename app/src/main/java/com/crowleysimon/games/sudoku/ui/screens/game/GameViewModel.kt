@@ -2,14 +2,18 @@ package com.crowleysimon.games.sudoku.ui.screens.game
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.crowleysimon.games.di.SudokuWorkerDispatcher
+import com.crowleysimon.games.sudoku.data.CompletionOutcome
 import com.crowleysimon.games.sudoku.data.GameRepository
 import com.crowleysimon.games.sudoku.data.SavedGame
+import com.crowleysimon.games.sudoku.data.SavedGameValidator
 import com.crowleysimon.games.sudoku.data.Stats
 import com.crowleysimon.games.sudoku.data.StatsRepository
+import com.crowleysimon.games.sudoku.data.UndoDelta
 import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.sudoku.game.Generator
 import com.crowleysimon.games.sudoku.game.HintEngine
-import com.crowleysimon.games.sudoku.game.NoteMask
+import com.crowleysimon.games.sudoku.game.MonotonicClock
 import com.crowleysimon.games.sudoku.game.Notes
 import com.crowleysimon.games.sudoku.game.Solver
 import com.crowleysimon.games.sudoku.game.SudokuRules
@@ -17,9 +21,17 @@ import com.crowleysimon.games.settings.Settings
 import com.crowleysimon.games.settings.SettingsStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
-import kotlinx.coroutines.FlowPreview
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,502 +39,510 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
-@OptIn(FlowPreview::class)
 @HiltViewModel
 class GameViewModel private constructor(
     private val repo: GameRepository,
     private val statsRepo: StatsRepository,
     private val settingsStore: SettingsStore?,
     private val settingsValue: Settings?,
-    private val clock: Clock,
-    private val savedGame: SavedGame?,
+    private val ticker: MonotonicClock,
+    private val suppliedSave: SavedGame?,
+    private val workerDispatcher: CoroutineDispatcher,
+    private val engine: (Difficulty, Solver.WorkBudget) -> Pair<IntArray, IntArray>,
 ) : ViewModel() {
-
-    constructor(repo: GameRepository, statsRepo: StatsRepository, settings: SettingsStore, clock: Clock, savedGame: SavedGame? = null) :
-        this(repo, statsRepo, settings, null, clock, savedGame)
+    private enum class InitialCommand { NONE, DEFAULT_GENERATION, START_NEW }
 
     @javax.inject.Inject
-    constructor(repo: GameRepository, statsRepo: StatsRepository, settings: SettingsStore, clock: Clock) :
-        this(repo, statsRepo, settings, null, clock, null)
+    constructor(
+        repo: GameRepository, statsRepo: StatsRepository, settings: SettingsStore,
+        monotonicClock: MonotonicClock, @SudokuWorkerDispatcher workerDispatcher: CoroutineDispatcher,
+    ) : this(repo, statsRepo, settings, null, monotonicClock, null, workerDispatcher, ::generate)
 
-    constructor(repo: GameRepository, statsRepo: StatsRepository, settings: Settings, clock: Clock, savedGame: SavedGame? = null) :
-        this(repo, statsRepo, null, settings, clock, savedGame)
+    constructor(
+        repo: GameRepository, statsRepo: StatsRepository, settings: SettingsStore,
+        clock: Clock, savedGame: SavedGame? = null, monotonicClock: MonotonicClock? = null,
+        workerDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        engine: (Difficulty, Solver.WorkBudget) -> Pair<IntArray, IntArray> = ::generate,
+    ) : this(repo, statsRepo, settings, null, monotonicClock ?: MonotonicClock(clock::millis),
+        savedGame, workerDispatcher, engine)
 
-    constructor(repo: GameRepository, statsRepo: StatsRepository, clock: Clock, savedGame: SavedGame? = null) :
-        this(repo, statsRepo, null, null, clock, savedGame)
+    constructor(
+        repo: GameRepository, statsRepo: StatsRepository, settings: Settings,
+        clock: Clock, savedGame: SavedGame? = null, monotonicClock: MonotonicClock? = null,
+        workerDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        engine: (Difficulty, Solver.WorkBudget) -> Pair<IntArray, IntArray> = ::generate,
+    ) : this(repo, statsRepo, null, settings, monotonicClock ?: MonotonicClock(clock::millis),
+        savedGame, workerDispatcher, engine)
 
-    /**
-     * The live app settings. Backed by [settingsStore] when one was injected,
-     * otherwise pinned to the constructor's [Settings]. The initial value is the
-     * constructor's settings (or app defaults) so the first game can start before
-     * the store's first emission.
-     */
+    constructor(
+        repo: GameRepository, statsRepo: StatsRepository, clock: Clock, savedGame: SavedGame? = null,
+        monotonicClock: MonotonicClock? = null, workerDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        engine: (Difficulty, Solver.WorkBudget) -> Pair<IntArray, IntArray> = ::generate,
+    ) : this(repo, statsRepo, null, null, monotonicClock ?: MonotonicClock(clock::millis),
+        savedGame, workerDispatcher, engine)
+
     val settings: StateFlow<Settings> = settingsStore?.settings
         ?.stateIn(viewModelScope, SharingStarted.Eagerly, settingsValue ?: Settings())
         ?: MutableStateFlow(settingsValue ?: Settings()).asStateFlow()
 
-    private val defaultDifficulty: Difficulty
-        get() = settings.value.defaultDifficulty
-
-    private val _state = MutableStateFlow<GameState>(initialState())
+    private val defaultDifficulty: Difficulty get() = settings.value.defaultDifficulty
+    private val _state = MutableStateFlow(loadingState(defaultDifficulty))
     val state: StateFlow<GameState> = _state.asStateFlow()
-
-    /**
-     * Latest stats seen from [statsRepo], kept so completion can tell whether
-     * the elapsed time is a new best *before* it records the completion. The
-     * best time is only ever lowered by [StatsRepository.recordCompletion], so
-     * reading this snapshot before recording is the honest comparison.
-     */
-    private var cachedStats: Stats = Stats()
-
-    /**
-     * True when the stats store has failed to read. A failed read must not
-     * report a "new best": the previous best is unknown, not absent. A store
-     * that is merely still loading is fine — a first completion is a best.
-     */
-    private var statsFailed = false
-
-    /**
-     * The latest stats snapshot observed by the collector. Exposed so tests can
-     * await it deterministically before asserting completion behaviour.
-     */
+    private var cachedStats = Stats()
     internal val observedStats: Stats get() = cachedStats
 
+    private var restoreJob: Job? = null
+    private var generationJob: Job? = null
     private var timerJob: Job? = null
-    private var autoSaveJob: Job? = null
-
-    /**
-     * True once the player has expressed any intent (moved, placed, paused…).
-     * A stored default difficulty must never clobber a game the player has
-     * already touched.
-     */
-    private var userActed = false
-
-    /**
-     * True once [startNew] has been called explicitly (e.g. from the difficulty
-     * picker). Distinct from [userActed]: choosing a difficulty is not "acting"
-     * on the current board, but it still means the seeded first game must not
-     * replace the chosen one.
-     */
+    private var saveJob: Job? = null
+    private var generationToken = 0L
     private var explicitlyStarted = false
-
-    /**
-     * True once a persisted in-progress game has been swapped into [state].
-     * Prevents the default-difficulty seed from replacing the resumed game.
-     * Initialised from the constructor's [savedGame] so a synchronously supplied
-     * game is treated as already restored.
-     */
-    private var restored = savedGame != null
-
-    /**
-     * True once the persisted game has been read and the initial board decided.
-     * The autosave collector is not started until then, so a transient seed can
-     * never be written over the game on disk.
-     */
-    private var restoredResolved = false
-
-    /**
-     * True once the Game screen has actually been composed. The seeded default
-     * game exists as soon as the view model is created (for example when the
-     * Difficulty screen constructs it via Hilt), but it must not be persisted
-     * until the player has actually seen the board — otherwise backing out of
-     * Difficulty would leave a phantom "Continue" on Home.
-     */
+    private var initialDecision = false
     private var gameShown = false
+    private var initialCommand = InitialCommand.NONE
+
+    private var segmentStartedMs: Long? = null
+    private var segmentBaseElapsedMs = 0L
+    private var pendingCompletion: PendingCompletion? = null
+    /** Solved saves retain their own recovery copy while a replacement game is generating. */
+    private var archivedCompletion: SavedGame? = null
+    private var pendingSave: GameState? = null
+    private var dirty = false
+    private var dirtyRevision = 0L
+    private var persistedRevision = 0L
+    private val persistenceMutex = Mutex()
+
+    private data class PendingCompletion(val gameId: String, val difficulty: Difficulty, val elapsedMs: Long)
 
     init {
         viewModelScope.launch {
             statsRepo.stats
-                .catch { statsFailed = true }
+                .catch { _state.value = _state.value.copy(persistenceStatus = PersistenceStatus.Unsaved) }
                 .collect { cachedStats = it }
         }
-
         timerJob = viewModelScope.launch {
             while (isActive) {
                 delay(1000)
-                _state.update { s ->
-                    if (s.paused || s.completed) s else s.copy(elapsedMs = clock.millis() - s.startedAtMs)
+                val s = _state.value
+                val started = segmentStartedMs
+                if (s.isInteractive && !s.paused && started != null) {
+                    val now = ticker.nowMs()
+                    if (now < started) segmentStartedMs = now
+                    val elapsed = elapsedAt(s, segmentStartedMs ?: now, now)
+                    _state.value = s.copy(elapsedMs = elapsed, startedAtMs = segmentStartedMs ?: now)
                 }
             }
         }
-
         resolveInitialGame()
-
-        checkCompletion()
     }
 
-    /**
-     * Resolves the first board exactly once, in order of precedence:
-     *
-     * 1. a persisted in-progress game (unless the player already started or
-     *    touched a game), otherwise
-     * 2. a fresh game seeded from the stored default difficulty.
-     *
-     * The autosave collector only starts after this decision, so no state write
-     * can reach disk before the saved game has been resolved — the previous
-     * seeding plus immediately-started autosave could overwrite the persisted
-     * game on a slow read. A completed saved game is cleared once, never
-     * resumed, and replaced by a fresh seed.
-     */
+    /** Invalid saves never yield a board, and no input can act on a provisional game. */
     private fun resolveInitialGame() {
-        viewModelScope.launch {
-            val saved = runCatching { repo.savedGame.first() }.getOrNull()
-
-            if (savedGame == null && saved != null && !saved.completed && !explicitlyStarted && !userActed) {
-                _state.value = restore(saved)
-                restored = true
-            } else {
-                if (saved?.completed == true) {
-                    runCatching { repo.clear() }
-                }
-                // Only seed when nothing was restored, started, or touched.
-                if (savedGame == null && !restored && !explicitlyStarted && !userActed) {
-                    _state.value = newGame(storedDefaultDifficulty())
-                }
+        restoreJob = viewModelScope.launch {
+            val diskResult = runCatching { if (suppliedSave != null) suppliedSave else repo.savedGame.first() }
+            val disk = diskResult.getOrNull()
+            if (diskResult.isFailure && !explicitlyStarted) {
+                _state.value = loadingState(defaultDifficulty).copy(
+                    loadStatus = GameLoadStatus.GenerationFailed, recoveredInvalidSave = true,
+                    persistenceStatus = PersistenceStatus.Unsaved,
+                )
             }
-
-            restoredResolved = true
-            startAutoSave()
-        }
-    }
-
-    /**
-     * The persisted default difficulty, falling back to the constructor's
-     * [settingsValue] and then MEDIUM when no store is present.
-     */
-    private suspend fun storedDefaultDifficulty(): Difficulty {
-        val stored = settingsStore?.let { store ->
-            runCatching { store.settings.first() }.getOrNull()
-        } ?: settingsValue
-        return stored?.defaultDifficulty ?: Difficulty.MEDIUM
-    }
-
-    /**
-     * Starts the debounced autosave collector, at most once. It only arms after
-     * the initial board has been resolved *and* there is a reason to persist
-     * it: the game was restored, the Game screen was shown, or the player
-     * explicitly started / acted on the game. The seeded default game alone is
-     * never enough, so constructing the view model on the Difficulty screen and
-     * backing out does not create a saved game the player never saw.
-     */
-    private fun startAutoSave() {
-        if (autoSaveJob != null) return
-        if (!restoredResolved) return
-        if (!restored && !gameShown && !explicitlyStarted && !userActed) return
-        autoSaveJob = viewModelScope.launch {
-            _state.debounce(300).collect { s ->
-                if (s.completed) {
-                    runCatching { repo.clear() }
-                } else {
-                    runCatching {
-                        repo.save(
-                            s.difficulty,
-                            s.puzzle,
-                            s.entries,
-                            s.notes.toIntArray(),
-                            s.elapsedMs,
-                            s.startedAtMs,
-                            s.completed,
-                            s.selected,
+            var ready: GameState? = null
+            if (disk != null) {
+                val validation = runCatching {
+                    withContext(workerDispatcher) {
+                        val worker = currentCoroutineContext()
+                        val budget = Solver.WorkBudget(timeBudgetMs = ENGINE_TIME_BUDGET_MS,
+                            nowMs = ticker::nowMs) { worker.ensureActive() }
+                        val validated = SavedGameValidator.validateWithSolution(disk, budget)
+                        validated.saved to validated.solution
+                    }
+                }
+                validation.onSuccess { (saved, solution) ->
+                    if (disk.gameId.isBlank() && !explicitlyStarted) runCatching { repo.save(saved) }
+                    if (saved.completed) {
+                        archivedCompletion = saved.copy(gameId = saved.gameId.ifBlank { UUID.randomUUID().toString() })
+                        pendingCompletion = PendingCompletion(archivedCompletion!!.gameId, saved.difficulty, saved.elapsedMs)
+                        dirty = true
+                    }
+                    if (!explicitlyStarted) ready = restore(saved, solution)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                    if (!explicitlyStarted) {
+                        runCatching { repo.clear() } // quarantine by removal, never replay bad cells
+                        _state.value = loadingState(disk.difficulty).copy(
+                            loadStatus = GameLoadStatus.GenerationFailed,
+                            recoveredInvalidSave = true,
                         )
                     }
                 }
             }
-        }
-    }
-
-    private fun initialState(): GameState {
-        val saved = savedGame
-        return if (saved != null) restore(saved) else newGame(defaultDifficulty)
-    }
-
-    private fun restore(saved: SavedGame): GameState {
-        val puzzle = saved.puzzle.toIntArray().ensureSize(81)
-        val entries = saved.entries.toIntArray().ensureSize(81)
-        val notesList = saved.notes
-        val notes = Array(81) { i -> notesList.getOrElse(i) { 0 } }
-        val solution = Solver.solve(puzzle) ?: puzzle.copyOf()
-        return GameState(
-            difficulty = saved.difficulty,
-            puzzle = puzzle,
-            entries = entries,
-            notes = notes,
-            solution = solution,
-            selected = saved.selected.coerceIn(0, 80),
-            notesMode = false,
-            elapsedMs = saved.elapsedMs,
-            // Anchor the active segment to the restore instant so the timer
-            // resumes from the saved elapsed time. Using the persisted
-            // startedAtMs would count the wall-clock time the app was closed as
-            // play time. A paused (or completed) game keeps elapsedMs as the
-            // authoritative value and resume() re-anchors startedAtMs anyway.
-            startedAtMs = clock.millis() - saved.elapsedMs,
-            // Stay paused until GameScreen is actually shown (GameScreen calls resume()).
-            paused = true,
-            undoStack = emptyList(),
-            completed = saved.completed,
-        )
-    }
-
-    private fun newGame(difficulty: Difficulty): GameState {
-        val (puzzle, solution) = Generator.generate(difficulty)
-        return GameState(
-            difficulty = difficulty,
-            puzzle = puzzle,
-            entries = IntArray(81),
-            notes = Array(81) { 0 },
-            solution = solution,
-            selected = puzzle.indexOfFirst { it == 0 }.coerceAtLeast(0),
-            notesMode = false,
-            elapsedMs = 0L,
-            startedAtMs = clock.millis(),
-            paused = false,
-            undoStack = emptyList(),
-            completed = false,
-        )
-    }
-
-    fun startNew(difficulty: Difficulty) {
-        explicitlyStarted = true
-        _state.value = newGame(difficulty)
-        startAutoSave()
-    }
-
-    /**
-     * Called when the Game screen is actually composed. Arms autosave so the
-     * board the player is looking at is persisted, even before any interaction.
-     */
-    fun onGameShown() {
-        gameShown = true
-        startAutoSave()
-    }
-
-    private fun markUserActed() {
-        userActed = true
-        startAutoSave()
-    }
-
-    fun moveSelection(deltaRow: Int, deltaCol: Int) {
-        markUserActed()
-        val s = _state.value
-        if (s.completed) return
-        val row = s.selected / 9
-        val col = s.selected % 9
-        val newRow = ((row + deltaRow) % 9 + 9) % 9
-        val newCol = ((col + deltaCol) % 9 + 9) % 9
-        _state.value = s.copy(selected = newRow * 9 + newCol)
-    }
-
-    /**
-     * Selects an absolute board cell by index (0..80). Touch input reports the
-     * tapped cell's absolute index, unlike the D-pad's [moveSelection], which
-     * takes deltas from the current selection.
-     */
-    fun selectCell(index: Int) {
-        markUserActed()
-        val s = _state.value
-        if (s.completed) return
-        if (index !in 0 until 81) return
-        _state.value = s.copy(selected = index)
-    }
-
-    private fun pushSnapshot(s: GameState): GameStateSnapshot =
-        GameStateSnapshot(
-            entries = s.entries.copyOf(),
-            notes = s.notes.copyOf(),
-            selected = s.selected,
-            notesMode = s.notesMode,
-        )
-
-    fun placeDigit(digit: Int) {
-        markUserActed()
-        if (digit !in 1..9) return
-        val s = _state.value
-        if (s.completed) return
-        val idx = s.selected
-        if (idx !in 0 until 81) return
-        if (s.puzzle.getOrElse(idx) { 0 } != 0) return // given cell ignored
-        val snapshot = pushSnapshot(s)
-        val newEntries = s.entries.copyOf()
-        val newNotes = s.notes.copyOf()
-        if (s.notesMode) {
-            newNotes[idx] = Notes.toggle(newNotes[idx], digit)
-        } else {
-            newEntries[idx] = digit
-            newNotes[idx] = 0
-            val cleaned = Notes.autoClean(newNotes, idx, digit)
-            for (i in 0 until 81) newNotes[i] = cleaned[i]
-        }
-        _state.value = s.copy(
-            entries = newEntries,
-            notes = newNotes,
-            undoStack = s.undoStack + snapshot,
-        )
-        checkCompletion()
-    }
-
-    fun clearCell() {
-        markUserActed()
-        val s = _state.value
-        if (s.completed) return
-        val idx = s.selected
-        if (idx !in 0 until 81) return
-        if (s.puzzle.getOrElse(idx) { 0 } != 0) return // given ignored
-        val snapshot = pushSnapshot(s)
-        val newEntries = s.entries.copyOf()
-        val newNotes = s.notes.copyOf()
-        newEntries[idx] = 0
-        newNotes[idx] = 0
-        _state.value = s.copy(
-            entries = newEntries,
-            notes = newNotes,
-            undoStack = s.undoStack + snapshot,
-        )
-        // completion cannot be achieved by clearing; no check needed
-    }
-
-    fun toggleNotesMode() {
-        markUserActed()
-        val s = _state.value
-        if (s.completed) return
-        val snapshot = pushSnapshot(s)
-        _state.value = s.copy(
-            notesMode = !s.notesMode,
-            undoStack = s.undoStack + snapshot,
-        )
-    }
-
-    fun undo() {
-        markUserActed()
-        val s = _state.value
-        if (s.completed) return
-        if (s.undoStack.isEmpty()) return
-        val last = s.undoStack.last()
-        val newStack = s.undoStack.dropLast(1)
-        // Board state only: the timer's paused/elapsed/startedAtMs must keep
-        // their current values so time spent off the board is not rewound.
-        _state.value = s.copy(
-            entries = last.entries.copyOf(),
-            notes = last.notes.copyOf(),
-            selected = last.selected,
-            notesMode = last.notesMode,
-            undoStack = newStack,
-        )
-    }
-
-    fun hint() {
-        markUserActed()
-        val s = _state.value
-        if (s.completed) return
-        val target = HintEngine.nextHint(s.puzzle, s.entries, s.solution, preferred = s.selected) ?: return
-        val digit = s.solution.getOrElse(target) { 0 }
-        if (digit !in 1..9) return
-        val snapshot = pushSnapshot(s)
-        val newEntries = s.entries.copyOf()
-        val newNotes = s.notes.copyOf()
-        newEntries[target] = digit
-        newNotes[target] = 0
-        val cleaned = Notes.autoClean(newNotes, target, digit)
-        for (i in 0 until 81) newNotes[i] = cleaned[i]
-        _state.value = s.copy(
-            entries = newEntries,
-            notes = newNotes,
-            selected = target,
-            undoStack = s.undoStack + snapshot,
-        )
-        checkCompletion()
-    }
-
-    fun pause() {
-        val s = _state.value
-        if (s.paused || s.completed) return
-        // Before the persisted game has been resolved the board is only a
-        // transient seed: backgrounding the app must not write it over the
-        // saved game. An explicit start or a user action means the board is
-        // already the player's, so pausing is safe even mid-resolution.
-        if (!restoredResolved && !explicitlyStarted && !userActed) return
-        val now = clock.millis()
-        val elapsed = now - s.startedAtMs
-        _state.value = s.copy(paused = true, elapsedMs = elapsed)
-        viewModelScope.launch {
-            runCatching {
-                repo.save(
-                    _state.value.difficulty,
-                    _state.value.puzzle,
-                    _state.value.entries,
-                    _state.value.notes.toIntArray(),
-                    _state.value.elapsedMs,
-                    _state.value.startedAtMs,
-                    _state.value.completed,
-                    _state.value.selected,
-                )
+            ready?.let {
+                if (!explicitlyStarted) {
+                    _state.value = it
+                    initialDecision = true
+                    startTickerIfVisible()
+                }
+            }
+            initialDecision = true
+            if (dirty) scheduleSave(immediate = true)
+            if (!explicitlyStarted && _state.value.loadStatus == GameLoadStatus.Loading) {
+                startGeneration(storedDefaultDifficulty(), explicit = false)
             }
         }
     }
 
-    fun resume() {
-        val s = _state.value
-        if (!s.paused || s.completed) return
-        // Lifecycle-driven: resuming is not a board interaction, so it must not
-        // mark the game as user-acted (that would block a pending restore on the
-        // Continue path).
-        val now = clock.millis()
-        _state.value = s.copy(paused = false, startedAtMs = now - s.elapsedMs)
+    private suspend fun storedDefaultDifficulty(): Difficulty =
+        (settingsStore?.let { runCatching { it.settings.first() }.getOrNull() } ?: settingsValue)
+            ?.defaultDifficulty ?: Difficulty.MEDIUM
+
+    private fun loadingState(difficulty: Difficulty, recoveredInvalidSave: Boolean = false) = GameState(
+        difficulty = difficulty, puzzle = IntArray(81), entries = IntArray(81),
+        notes = Array(81) { 0 }, solution = IntArray(81), paused = true,
+        loadStatus = GameLoadStatus.Loading, recoveredInvalidSave = recoveredInvalidSave,
+    )
+
+    private fun restore(saved: SavedGame, solution: IntArray): GameState = GameState(
+        difficulty = saved.difficulty, puzzle = saved.puzzle.toIntArray(),
+        entries = saved.entries.toIntArray(), notes = saved.notes.toTypedArray(),
+        solution = solution.copyOf(),
+        selected = saved.selected, notesMode = saved.notesMode, elapsedMs = saved.elapsedMs,
+        paused = true, undoStack = saved.undoHistory, completed = saved.completed, gameId = saved.gameId,
+        loadStatus = GameLoadStatus.Ready,
+    )
+
+    fun startNew(difficulty: Difficulty) {
+        initialCommand = InitialCommand.START_NEW
+        explicitlyStarted = true
+        generationToken++ // invalidates any initial default generation
+        // An explicit start always owns the screen. Let the old save resolve only so an
+        // already-solved outbox can be committed before replacement data overwrites it.
+        startGeneration(difficulty, explicit = true)
+        if (pendingCompletion != null && initialDecision) scheduleSave(immediate = true)
     }
 
+    private fun startGeneration(difficulty: Difficulty, explicit: Boolean) {
+        generationJob?.cancel()
+        if (initialCommand == InitialCommand.DEFAULT_GENERATION) {
+            // A delayed initial default must not turn a real Start into a no-op.
+            generationJob = null
+            initialDecision = true
+        }
+        initialCommand = InitialCommand.DEFAULT_GENERATION
+        val token = ++generationToken
+        _state.value = loadingState(difficulty)
+        segmentStartedMs = null
+        generationJob = viewModelScope.launch {
+            val generated = runCatching {
+                withContext(workerDispatcher) {
+                    val worker = currentCoroutineContext()
+                    engine(difficulty, Solver.WorkBudget(timeBudgetMs = ENGINE_TIME_BUDGET_MS,
+                        nowMs = ticker::nowMs) { worker.ensureActive() })
+                }
+            }
+            if (token != generationToken || !isActive) return@launch
+            generated.onSuccess { (puzzle, solution) ->
+                if (token != generationToken || !SudokuRules.isComplete(solution) ||
+                    puzzle.size != 81 || SudokuRules.conflicts(puzzle).isNotEmpty()
+                ) {
+                    failGeneration(token, "Generated puzzle failed validation")
+                    return@onSuccess
+                }
+                _state.value = GameState(
+                    difficulty = difficulty, puzzle = puzzle.copyOf(), entries = IntArray(81),
+                    notes = Array(81) { 0 }, solution = solution.copyOf(),
+                    selected = puzzle.indexOfFirst { it == 0 }.coerceAtLeast(0),
+                    paused = !gameShown && !explicit, startedAtMs = ticker.nowMs(), gameId = UUID.randomUUID().toString(),
+                )
+                initialDecision = true
+                startTickerIfVisible()
+                if (explicit || gameShown) scheduleSave()
+            }.onFailure {
+                if (it is CancellationException) throw it
+                failGeneration(token, it.message ?: "Puzzle generation timed out")
+            }
+        }
+    }
+
+    private fun failGeneration(token: Long, message: String) {
+        if (token == generationToken) {
+            _state.value = loadingState(_state.value.difficulty).copy(
+                loadStatus = GameLoadStatus.GenerationFailed,
+                recoveredInvalidSave = message.isNotBlank() && _state.value.recoveredInvalidSave,
+            )
+        }
+    }
+
+    fun retryGeneration() = startNew(_state.value.difficulty)
+
+    private fun mainTouchedGame(): Boolean = initialDecision && _state.value.isInteractive
+
+    fun hasInProgressGame(): Boolean =
+        if (mainTouchedGame()) true else explicitlyStarted || _state.value.hasInProgressGame
+
+    fun onGameShown() {
+        initialCommand = InitialCommand.NONE
+        gameShown = true
+        resume()
+        if (initialDecision && _state.value.loadStatus == GameLoadStatus.Ready) scheduleSave()
+    }
+
+    private fun editable(): GameState? = _state.value.takeIf { it.isInteractive }
+
+    private fun changed(next: GameState) {
+        _state.value = next
+        if (initialDecision && (gameShown || explicitlyStarted)) scheduleSave()
+    }
+
+    fun moveSelection(deltaRow: Int, deltaCol: Int) {
+        val s = editable() ?: return
+        val selected = (((s.selected / 9 + deltaRow) % 9 + 9) % 9) * 9 +
+            (((s.selected % 9 + deltaCol) % 9 + 9) % 9)
+        if (selected != s.selected) changed(s.copy(selected = selected))
+    }
+
+    fun selectCell(index: Int) {
+        val s = editable() ?: return
+        if (index in 0..80 && index != s.selected) changed(s.copy(selected = index))
+    }
+
+    private fun delta(s: GameState, idx: Int, entries: IntArray, notes: Array<Int>,
+        selected: Int = s.selected, mode: Boolean = s.notesMode): UndoDelta = UndoDelta(
+        index = idx, previousValue = s.entries[idx], value = entries[idx],
+        previousNotes = s.notes.toList(), notes = notes.toList(),
+        previousSelected = s.selected, selected = selected,
+        previousNotesMode = s.notesMode, notesMode = mode,
+        modeOnly = entries.contentEquals(s.entries) && notes.contentEquals(s.notes),
+    )
+
+    fun placeDigit(digit: Int) {
+        val s = editable() ?: return
+        if (digit !in 1..9) return
+        val idx = s.selected
+        if (s.puzzle[idx] != 0) return
+        val entries = s.entries.copyOf()
+        val notes = s.notes.copyOf()
+        if (s.notesMode) notes[idx] = Notes.toggle(notes[idx], digit) else {
+            entries[idx] = digit
+            notes[idx] = 0
+            val cleaned = Notes.autoClean(notes, idx, digit)
+            cleaned.copyInto(notes)
+        }
+        if (entries.contentEquals(s.entries) && notes.contentEquals(s.notes)) return
+        changed(s.copy(entries = entries, notes = notes,
+            undoStack = (s.undoStack + delta(s, idx, entries, notes)).takeLast(SavedGameValidator.MAX_UNDO_DELTAS)))
+        checkCompletion()
+    }
+
+    fun clearCell() {
+        val s = editable() ?: return
+        val idx = s.selected
+        if (s.puzzle[idx] != 0 || s.entries[idx] == 0) return
+        val entries = s.entries.copyOf().also { it[idx] = 0 }
+        val notes = s.notes.copyOf().also { it[idx] = 0 }
+        changed(s.copy(entries = entries, notes = notes,
+            undoStack = (s.undoStack + delta(s, idx, entries, notes)).takeLast(SavedGameValidator.MAX_UNDO_DELTAS)))
+    }
+
+    fun toggleNotesMode() {
+        val s = editable() ?: return
+        val mode = !s.notesMode
+        changed(s.copy(notesMode = mode,
+            undoStack = (s.undoStack + delta(s, 0, s.entries, s.notes, mode = mode)).takeLast(SavedGameValidator.MAX_UNDO_DELTAS)))
+    }
+
+    fun undo() {
+        val s = editable() ?: return
+        val d = s.undoStack.lastOrNull() ?: return
+        val entries = s.entries.copyOf()
+        entries[d.index] = d.previousValue
+        changed(s.copy(entries = entries, notes = d.previousNotes.toTypedArray(),
+            selected = d.previousSelected, notesMode = d.previousNotesMode, undoStack = s.undoStack.dropLast(1)))
+    }
+
+    fun hint() {
+        val s = editable() ?: return
+        val target = HintEngine.nextHint(s.puzzle, s.entries, s.solution, preferred = s.selected) ?: return
+        val digit = s.solution[target]
+        if (digit !in 1..9) return
+        val entries = s.entries.copyOf().also { it[target] = digit }
+        val notes = s.notes.copyOf().also { it[target] = 0 }
+        Notes.autoClean(notes, target, digit).copyInto(notes)
+        if (entries.contentEquals(s.entries) && notes.contentEquals(s.notes) && target == s.selected) return
+        changed(s.copy(entries = entries, notes = notes, selected = target,
+            undoStack = (s.undoStack + delta(s, target, entries, notes, selected = target)).takeLast(SavedGameValidator.MAX_UNDO_DELTAS)))
+        checkCompletion()
+    }
+
+    private fun elapsedAt(s: GameState, started: Long?, now: Long): Long {
+        if (started == null) return s.elapsedMs
+        // Bill only this active segment. A lower monotonic value cannot reduce saved play time.
+        return segmentBaseElapsedMs + (now - started).coerceAtLeast(0)
+    }
+
+    fun pause() {
+        val s = editable() ?: return
+        if (s.paused || s.completed) return
+        val elapsed = elapsedAt(s, segmentStartedMs, ticker.nowMs())
+        segmentStartedMs = null
+        segmentBaseElapsedMs = elapsed
+        _state.value = s.copy(paused = true, elapsedMs = elapsed)
+        if (initialDecision && (gameShown || explicitlyStarted)) scheduleSave(immediate = true)
+    }
+
+    fun resume() {
+        val s = editable() ?: return
+        if (!s.paused && segmentStartedMs != null) return
+        val started = ticker.nowMs()
+        segmentBaseElapsedMs = s.elapsedMs
+        segmentStartedMs = started
+        _state.value = s.copy(paused = false, startedAtMs = started)
+    }
+
+    private fun startTickerIfVisible() { if (gameShown) resume() }
+
     fun restart() {
-        markUserActed()
-        val s = _state.value
-        _state.value = s.copy(
-            entries = IntArray(81),
-            notes = Array(81) { 0 },
-            selected = s.puzzle.indexOfFirst { it == 0 }.coerceAtLeast(0),
-            notesMode = false,
-            elapsedMs = 0L,
-            startedAtMs = clock.millis(),
-            paused = false,
-            undoStack = emptyList(),
-            completed = false,
-            isNewBest = false,
-        )
+        val s = _state.value.takeIf { it.loadStatus == GameLoadStatus.Ready } ?: return
+        _state.value = s.copy(entries = IntArray(81), notes = Array(81) { 0 },
+            selected = s.puzzle.indexOfFirst { it == 0 }.coerceAtLeast(0), notesMode = false,
+            elapsedMs = 0L, paused = false, undoStack = emptyList(), completed = false,
+            isNewBest = false, completionCommitted = false, gameId = UUID.randomUUID().toString())
+        segmentBaseElapsedMs = 0L
+        segmentStartedMs = ticker.nowMs()
+        scheduleSave(immediate = true)
     }
 
     private fun checkCompletion() {
         val s = _state.value
-        if (s.completed) return
-        // `entries` holds player digits only: given cells are immutable and stay
-        // 0 there, so completion must be judged over the merged grid.
-        val grid = IntArray(81) { i -> if (s.puzzle[i] != 0) s.puzzle[i] else s.entries[i] }
+        if (!s.isInteractive) return
+        val grid = IntArray(81) { if (s.puzzle[it] != 0) s.puzzle[it] else s.entries[it] }
         if (!SudokuRules.isSolved(grid, s.solution)) return
-        val now = clock.millis()
-        val elapsed = if (s.paused) s.elapsedMs else now - s.startedAtMs
-        val previousBest = cachedStats.bestMs[s.difficulty.name]
-        val isNewBest = !statsFailed && (previousBest == null || elapsed < previousBest)
-        _state.value = s.copy(completed = true, paused = true, elapsedMs = elapsed, isNewBest = isNewBest)
-        viewModelScope.launch {
-            runCatching { statsRepo.recordCompletion(s.difficulty, elapsed) }
-        }
-        viewModelScope.launch {
-            runCatching { repo.clear() }
+        val elapsed = elapsedAt(s, segmentStartedMs, ticker.nowMs())
+        segmentStartedMs = null
+        segmentBaseElapsedMs = elapsed
+        val completed = s.copy(completed = true, paused = true, elapsedMs = elapsed, isNewBest = false)
+        pendingCompletion = PendingCompletion(s.gameId, s.difficulty, elapsed)
+        archivedCompletion = toSaved(completed)
+        dirty = true
+        _state.value = completed
+        scheduleSave(immediate = true)
+    }
+
+    fun retryPersistence() {
+        if (initialDecision && (gameShown || explicitlyStarted || pendingCompletion != null)) {
+            scheduleSave(immediate = true)
         }
     }
 
-    private fun IntArray.ensureSize(size: Int): IntArray {
-        if (this.size == size) return this
-        val result = IntArray(size)
-        for (i in 0 until minOf(this.size, size)) result[i] = this[i]
-        return result
+    /** A single retrying writer consumes completion before save deletion then the latest game revision. */
+    private fun scheduleSave(immediate: Boolean = false) {
+        if (!initialDecision) return
+        pendingSave = _state.value
+        dirtyRevision++
+        dirty = true
+        saveJob?.cancel()
+        val targetRevision = dirtyRevision
+        saveJob = viewModelScope.launch {
+            if (!immediate) delay(300)
+            var failure = false
+            repeat(3) { attempt ->
+                try {
+                    persistenceMutex.withLock {
+                        pendingCompletion?.let { pending ->
+                            val disk = repo.savedGame.first()
+                            val replacement = _state.value.gameId != pending.gameId
+                            if (replacement) {
+                                val recovery = archivedCompletion
+                                    ?: error("Missing recovery copy for completed game ${pending.gameId}")
+                                if (disk?.gameId != pending.gameId) repo.save(recovery)
+                            } else if (disk?.gameId != pending.gameId || disk.completed != true) {
+                                repo.save(toSaved(_state.value.copy(completed = true, paused = true)))
+                            }
+                            val result = statsRepo.recordCompletion(pending.gameId, pending.difficulty, pending.elapsedMs)
+                            publishCompletion(result)
+                            repo.clearFor(pending.gameId)
+                            pendingCompletion = null
+                            archivedCompletion = null
+                        }
+                        val save = pendingSave
+                        if (save != null && save.loadStatus == GameLoadStatus.Ready &&
+                            (!save.completed || pendingCompletion != null)
+                        ) {
+                            repo.save(toSaved(save))
+                            pendingSave = null
+                        }
+                        persistedRevision = maxOf(persistedRevision, targetRevision)
+                        dirty = dirtyRevision > persistedRevision
+                        _state.value = _state.value.copy(
+                            persistenceStatus = if (dirty) PersistenceStatus.Retrying else PersistenceStatus.Clean,
+                        )
+                    }
+                    return@launch
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    persistenceMutex.withLock {
+                        failure = true
+                        _state.value = _state.value.copy(persistenceStatus = PersistenceStatus.Retrying)
+                    }
+                    delay(250L * (attempt + 1))
+                }
+            }
+            if (failure) persistenceMutex.withLock {
+                _state.value = _state.value.copy(persistenceStatus = PersistenceStatus.Unsaved)
+            }
+        }
     }
-}
 
-// Extension for Array<NoteMask> -> IntArray
-private fun Array<NoteMask>.toIntArray(): IntArray {
-    val result = IntArray(size)
-    for (i in indices) result[i] = this[i]
-    return result
+    private fun publishCompletion(result: CompletionOutcome) {
+        if (_state.value.gameId == result.completionId) {
+            _state.value = _state.value.copy(isNewBest = result.isNewBest, completionCommitted = true)
+        }
+    }
+
+    private fun toSaved(s: GameState) = SavedGame(
+        difficulty = s.difficulty, puzzle = s.puzzle.toList(), entries = s.entries.toList(),
+        notes = s.notes.toList(), elapsedMs = s.elapsedMs, completed = s.completed,
+        selected = s.selected, gameId = s.gameId, notesMode = s.notesMode, undoHistory = s.undoStack,
+    )
+
+    private companion object {
+        const val ENGINE_TIME_BUDGET_MS = 10_000L
+
+        fun generate(difficulty: Difficulty, budget: Solver.WorkBudget): Pair<IntArray, IntArray> =
+            Generator.generate(difficulty, budget = budget)
+    }
+
+    private val lifecycleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCleared() = flushForLifecycle()
+
+    internal fun flushForLifecycle() {
+        // Bounded asynchronous flush, independent of ViewModel cancellation. Lingering pending completion stays saved.
+        lifecycleScope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(2_000) {
+                runCatching {
+                    persistenceMutex.withLock {
+                        val completion = pendingCompletion
+                        if (completion != null && archivedCompletion != null) {
+                            repo.save(archivedCompletion!!)
+                            statsRepo.recordCompletion(completion.gameId, completion.difficulty, completion.elapsedMs)
+                            repo.clearFor(completion.gameId)
+                        }
+                        pendingSave?.takeIf { !it.completed && it.loadStatus == GameLoadStatus.Ready }?.let {
+                            repo.save(toSaved(it))
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.cancel()
+        super.onCleared()
+    }
 }

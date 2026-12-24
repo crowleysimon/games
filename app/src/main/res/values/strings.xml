@@ -112,11 +112,20 @@
     <string name="stats_row">%1$s · Best %2$s · Completed %3$d</string>
     <string name="stats_no_best_time">—</string>
     <string name="stats_empty">No completed puzzles yet</string>
+    <string name="stats_read_failed">Statistics could not be loaded. Any shown values may be incomplete.</string>
+    <string name="stats_unavailable">Statistics unavailable</string>
 
     <string name="complete_time">Time: %1$s</string>
     <string name="complete_new_best">New best!</string>
     <string name="complete_hint_key_ok">OK</string>
     <string name="complete_hint_label_games">Games</string>
+
+    <string name="game_loading">Loading puzzle…</string>
+    <string name="game_generation_failed">Puzzle generation timed out. Try a new puzzle.</string>
+    <string name="game_invalid_save">The saved game could not be restored. Start a new puzzle.</string>
+    <string name="game_start_new">Start new puzzle</string>
+    <string name="game_save_failed">Progress not saved. It will retry on the next action.</string>
+    <string name="game_save_retrying">Saving… retrying after a storage error.</string>
 
     <!-- Minesweeper -->
     <string name="title_minesweeper">Minesweeper</string>

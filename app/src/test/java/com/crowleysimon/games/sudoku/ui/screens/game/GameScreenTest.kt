@@ -19,9 +19,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import com.crowleysimon.games.sudoku.data.GameRepository
 import com.crowleysimon.games.sudoku.data.SavedGame
-import com.crowleysimon.games.sudoku.data.SavedGameSerializer
 import com.crowleysimon.games.sudoku.data.StatsRepository
-import com.crowleysimon.games.sudoku.data.StatsSerializer
+import com.crowleysimon.games.sudoku.data.Stats
 import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.settings.Settings
 import com.crowleysimon.games.sudoku.ui.screens.difficulty.DifficultyScreen
@@ -32,8 +31,8 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.setMain
 import androidx.lifecycle.viewModelScope
@@ -63,28 +62,24 @@ class GameScreenTest {
         fun set(ms: Long) { now = ms }
     }
 
-    private fun newRepos(): Pair<GameRepository, StatsRepository> {
-        val gFile = File.createTempFile("saved", ".json").apply { delete() }
-        val sFile = File.createTempFile("stats", ".json").apply { delete() }
-        val gDs: DataStore<SavedGame?> = DataStoreFactory.create(
-            serializer = SavedGameSerializer,
-            produceFile = { gFile },
-        )
-        val sDs: DataStore<com.crowleysimon.games.sudoku.data.Stats> = DataStoreFactory.create(
-            serializer = StatsSerializer,
-            produceFile = { sFile },
-        )
-        return GameRepository(gDs) to StatsRepository(sDs)
+    private class MemoryStore<T>(initial: T) : DataStore<T> {
+        private val value = MutableStateFlow(initial)
+        override val data = value
+        override suspend fun updateData(transform: suspend (T) -> T): T =
+            transform(value.value).also { value.value = it }
     }
+
+    private fun newRepos(): Pair<GameRepository, StatsRepository> =
+        GameRepository(MemoryStore<SavedGame?>(null)) to StatsRepository(MemoryStore(Stats()))
 
     private val createdVms = mutableListOf<GameViewModel>()
 
     private fun newVm(settings: Settings? = null, clock: FakeClock = FakeClock()): GameViewModel {
         val (repo, statsRepo) = newRepos()
         val vm = if (settings != null) {
-            GameViewModel(repo, statsRepo, settings, clock, null)
+            GameViewModel(repo, statsRepo, settings, clock, null, workerDispatcher = Dispatchers.Main)
         } else {
-            GameViewModel(repo, statsRepo, clock, null)
+            GameViewModel(repo, statsRepo, clock, null, workerDispatcher = Dispatchers.Main)
         }
         vm.startNew(Difficulty.EASY)
         createdVms += vm
@@ -101,7 +96,7 @@ class GameScreenTest {
         @JvmStatic
         @BeforeClass
         fun setupMain() {
-            Dispatchers.setMain(StandardTestDispatcher(TestCoroutineScheduler()))
+            Dispatchers.setMain(UnconfinedTestDispatcher())
         }
     }
 
@@ -199,9 +194,6 @@ class GameScreenTest {
     fun leavingGameScreenPausesTimerAndReturningResumes() {
         val clock = FakeClock(1_000L)
         val vm = newVm(clock = clock)
-        // Play for 4 s on the board before navigating away.
-        clock.set(5_000L)
-
         var showGame by mutableStateOf(true)
         composeRule.setContent {
             if (showGame) {
@@ -209,7 +201,9 @@ class GameScreenTest {
             }
             // else: stand-in for Home after Back removes the board.
         }
+        // Start playing from 1 s; after composition, four more seconds have passed.
         composeRule.waitForIdle()
+        clock.set(5_000L)
         composeRule.runOnIdle { assertFalse(vm.state.value.paused) }
 
         // Back to Home: GameScreen leaves composition, which must pause the
@@ -251,19 +245,19 @@ class GameScreenTest {
     }
 
     @Test
-    fun okKeyDoesNotToggleNotesMode() {
+    fun okKeyTogglesNotesMode() {
         val vm = newVm()
         composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
         composeRule.waitForIdle()
         composeRule.runOnIdle { assertFalse(vm.state.value.notesMode) }
 
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertFalse(vm.state.value.notesMode) }
+        composeRule.runOnIdle { assertTrue(vm.state.value.notesMode) }
 
         composeRule.onRoot().performKeyInput { pressKey(Key.Enter) }
-        composeRule.runOnIdle { assertFalse(vm.state.value.notesMode) }
+        composeRule.runOnIdle { assertTrue(vm.state.value.notesMode) }
 
         composeRule.onRoot().performKeyInput { pressKey(Key.Pound) }
-        composeRule.runOnIdle { assertTrue(vm.state.value.notesMode) }
+        composeRule.runOnIdle { assertFalse(vm.state.value.notesMode) }
     }
 }

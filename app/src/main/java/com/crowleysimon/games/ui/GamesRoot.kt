@@ -647,7 +647,8 @@ fun GamesRoot(navigator: Navigator, controller: AppController) {
                         val homeViewModel = if (context is ComponentActivity && context is GeneratedComponentManager<*>) {
                             hiltViewModel<com.crowleysimon.games.sudoku.ui.screens.home.SudokuHomeViewModel>()
                         } else null
-                        val hasSavedGame = homeViewModel?.hasSavedGame?.collectAsState()?.value ?: false
+                        val savedState = homeViewModel?.savedGameState?.collectAsState()?.value
+                        val hasSavedGame = savedState != false || gameViewModel?.hasInProgressGame() == true
                         val defaultDifficulty = gameViewModel?.settings?.collectAsState()?.value?.defaultDifficulty
                             ?: Difficulty.EASY
                         DifficultyScreen(

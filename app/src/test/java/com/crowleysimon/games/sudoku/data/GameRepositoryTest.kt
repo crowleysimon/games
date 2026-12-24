@@ -7,6 +7,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -83,7 +84,7 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun hasSavedGameIsFalseWhenTheReadFails() = runTest {
+    fun hasSavedGameStaysUndecidedWhenTheReadFails() = runTest {
         val repo = GameRepository(
             object : DataStore<SavedGame?> {
                 override val data: Flow<SavedGame?> = flow { throw IOException("corrupt") }
@@ -93,6 +94,6 @@ class GameRepositoryTest {
                 ): SavedGame? = throw IOException("corrupt")
             },
         )
-        assertFalse(repo.hasSavedGame.first())
+        assertNull(repo.hasSavedGame.firstOrNull())
     }
 }
