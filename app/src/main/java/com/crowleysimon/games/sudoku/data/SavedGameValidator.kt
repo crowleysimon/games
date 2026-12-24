@@ -29,6 +29,10 @@ object SavedGameValidator {
             ?: throw InvalidSavedGame("puzzle has no valid solution")
         if (!Solver.hasUniqueSolution(puzzle, budget)) throw InvalidSavedGame("puzzle is not unique")
         val merged = IntArray(81) { if (puzzle[it] != 0) puzzle[it] else saved.entries[it] }
+        // A nonzero given which prevents the solution from being installed is not a player guess.
+        if (solution.indices.any { puzzle[it] != 0 && puzzle[it] != solution[it] }) {
+            throw InvalidSavedGame("immutable givens disagree with the unique solution")
+        }
         val actuallyComplete = SudokuRules.isSolved(merged, solution)
         if (saved.completed && !actuallyComplete) throw InvalidSavedGame("incomplete game marked complete")
         val gameId = saved.gameId.ifBlank {
@@ -54,7 +58,8 @@ object SavedGameValidator {
             throw InvalidSavedGame("a given cell also has a player entry")
         }
         val merged = IntArray(81) { if (puzzle[it] != 0) puzzle[it] else entries[it] }
-        if (SudokuRules.conflicts(merged).isNotEmpty()) throw InvalidSavedGame("conflicting player entries")
+        // Player guesses may be wrong or contradict each other; the board highlights those conflicts.
+        // A conflicting merged grid is unfinished, not a forged save to discard.
         if (saved.selected !in 0..80) throw InvalidSavedGame("selected cell out of bounds")
         if (saved.elapsedMs !in 0..MAX_ELAPSED_MS) throw InvalidSavedGame("implausible elapsed time")
         if (saved.gameId.length > 100) throw InvalidSavedGame("invalid game identifier")

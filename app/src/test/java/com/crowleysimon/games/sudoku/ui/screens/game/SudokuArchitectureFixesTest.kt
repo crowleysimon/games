@@ -14,6 +14,7 @@ import com.crowleysimon.games.sudoku.data.UndoDelta
 import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.sudoku.game.Generator
 import com.crowleysimon.games.sudoku.game.MonotonicClock
+import com.crowleysimon.games.sudoku.game.SudokuRules
 import com.crowleysimon.games.sudoku.game.Solver
 import java.io.File
 import java.time.Clock
@@ -83,13 +84,14 @@ class SudokuArchitectureFixesTest {
     private fun TestScope.vm(
         repo: GameRepository, stats: StatsRepository, saved: SavedGame? = null,
         now: MonotonicClock = MonotonicClock { 1000 },
+        wallClock: Clock = Clock.systemUTC(),
         engine: (Difficulty, Solver.WorkBudget) -> Pair<IntArray, IntArray> = { _, _ ->
             generated.first.copyOf() to generated.second.copyOf()
         },
         workerDispatcher: kotlinx.coroutines.CoroutineDispatcher = dispatcher,
         exposeGame: Boolean = false,
     ): GameViewModel = GameViewModel(
-        repo, stats, Clock.systemUTC(), saved, monotonicClock = now,
+        repo, stats, wallClock, saved, monotonicClock = now,
         workerDispatcher = workerDispatcher, engine = engine,
     ).also { viewModel ->
         viewModels.add(viewModel)
@@ -129,6 +131,128 @@ class SudokuArchitectureFixesTest {
         }
         assertEquals(GameLoadStatus.Ready, vm.state.value.loadStatus)
         assertTrue(repo.hasSavedGame.first() == false) // an unseen board is not a phantom save
+    }
+
+    private fun conflicts(s: GameState): Set<Int> = SudokuRules.conflicts(IntArray(81) {
+        if (s.puzzle[it] != 0) s.puzzle[it] else s.entries[it]
+    })
+
+    @Test
+    fun m2_wrongAndConflictingPlayerGuessesPersistReloadAndRemainCompletable() = runVmTest {
+        val (repo, stats) = repos()
+        val vm = vm(repo, stats)
+        vm.startNew(Difficulty.EASY)
+        runCurrent()
+        val row = vm.state.value.puzzle.indices.groupBy { it / 9 }.values.first { cells ->
+            cells.count { vm.state.value.puzzle[it] == 0 } >= 2
+        }
+        val first = row.first { vm.state.value.puzzle[it] == 0 }
+        val second = row.first { it != first && vm.state.value.puzzle[it] == 0 }
+        val digit = (1..9).first { it != vm.state.value.solution[first] && it != vm.state.value.solution[second] }
+        vm.selectCell(first)
+        vm.placeDigit(digit)
+        vm.selectCell(second)
+        vm.placeDigit(digit)
+        assertTrue(conflicts(vm.state.value).containsAll(setOf(first, second)))
+        assertFalse(vm.state.value.completed)
+        vm.pause()
+        runCurrent()
+        val saved = repo.savedGame.first()!!
+        val originalGivens = saved.puzzle.toIntArray()
+        assertEquals(digit, saved.entries[first])
+        assertEquals(digit, saved.entries[second])
+        assertFalse(saved.completed)
+
+        val restored = vm(repo, stats, saved)
+        runCurrent()
+        assertEquals(GameLoadStatus.Ready, restored.state.value.loadStatus)
+        assertFalse(restored.state.value.recoveredInvalidSave)
+        assertTrue(conflicts(restored.state.value).containsAll(setOf(first, second)))
+        assertArrayEquals(originalGivens, restored.state.value.puzzle)
+        assertArrayEquals(saved.entries.toIntArray(), restored.state.value.entries)
+        assertArrayEquals(saved.entries.toIntArray(), repo.savedGame.first()!!.entries.toIntArray())
+        assertTrue(repo.hasSavedGame.first())
+
+        for (index in 0 until 81) {
+            if (restored.state.value.puzzle[index] != 0) continue
+            restored.selectCell(index)
+            restored.placeDigit(restored.state.value.solution[index])
+        }
+        runCurrent()
+        assertTrue(restored.state.value.completed)
+        assertTrue(restored.state.value.completionCommitted)
+        assertEquals(1, stats.stats.first().completed[Difficulty.EASY.name])
+        assertEquals(null, repo.savedGame.first())
+    }
+
+    @Test
+    fun m2_oneEmptyCellWithAConflictingGuessIsNotCompletion() = runVmTest {
+        val (repo, stats) = repos()
+        val almostSolved = saveFor(repo, completed = true)
+        val empty = generated.first.indexOfFirst { it == 0 }
+        val given = (0 until 81).first { it / 9 == empty / 9 && generated.first[it] != 0 }
+        val wrongCell = (0 until 81).first { it != empty && it / 9 == given / 9 && generated.first[it] == 0 }
+        val entries = almostSolved.entries.toMutableList()
+        entries[empty] = 0
+        entries[wrongCell] = generated.first[given]
+        val unfinished = almostSolved.copy(entries = entries, completed = false)
+        repo.save(unfinished)
+        val vm = vm(repo, stats, unfinished)
+        runCurrent()
+        assertEquals(GameLoadStatus.Ready, vm.state.value.loadStatus)
+        assertFalse(vm.state.value.completed)
+        assertTrue(given in conflicts(vm.state.value) && wrongCell in conflicts(vm.state.value))
+        assertFalse(repo.savedGame.first()!!.completed)
+        assertEquals(0, stats.stats.first().completed.values.sum())
+    }
+
+    @Test
+    fun m2_wrongCompletionAndInvalidGivensNeverInstallAFallbackBoard() = runVmTest {
+        val (first, second) = generated.first.indices.groupBy { it / 9 }.values.first { cells ->
+            cells.count { generated.first[it] == 0 } >= 2
+        }.filter { generated.first[it] == 0 }
+        val duplicatedGivens = saveFor(repos().first).let {
+            it.copy(puzzle = it.puzzle.toMutableList().also { puzzle ->
+                puzzle[first] = generated.second[first]
+                puzzle[second] = generated.second[first]
+            })
+        }
+        val wrongGiven = saveFor(repos().first).let { saved ->
+            val index = generated.first.indices.first { cell ->
+                generated.first[cell] == 0 && (1..9).any { candidate ->
+                    candidate != generated.second[cell] && SudokuRules.isValid(generated.first, cell, candidate)
+                }
+            }
+            saved.copy(puzzle = generated.first.toMutableList().also { puzzle ->
+                puzzle[index] = (1..9).first { candidate ->
+                    candidate != generated.second[index] && SudokuRules.isValid(generated.first, index, candidate)
+                }
+            })
+        }
+        val invalid = listOf(
+            Triple(saveFor(repos().first, completed = true).copy(
+                entries = generated.second.mapIndexed { index, digit ->
+                    if (generated.first[index] == 0) {
+                        if (index == first) (digit % 9) + 1 else digit
+                    } else 0
+                },
+            ), true, "wrong completion"),
+            Triple(duplicatedGivens, false, "conflicting immutable givens"),
+            Triple(wrongGiven, true, "given which conflicts with the unique solution"),
+        )
+        invalid.forEachIndexed { index, (saved, expectedShapeValid, description) ->
+            val (repo, stats) = repos()
+            val vm = vm(repo, stats, saved)
+            runCurrent()
+            assertEquals("fixture $index ($description): shape validity",
+                expectedShapeValid, SavedGameValidator.isShapeValid(saved))
+            assertEquals("fixture $index must not install a fallback", GameLoadStatus.GenerationFailed,
+                vm.state.value.loadStatus)
+            assertTrue(vm.state.value.recoveredInvalidSave)
+            assertEquals(0, vm.state.value.puzzle.count { it != 0 })
+            assertEquals(null, repo.savedGame.first())
+            assertEquals(0, stats.stats.first().completed.values.sum())
+        }
     }
 
     @Test
@@ -210,30 +334,85 @@ class SudokuArchitectureFixesTest {
     }
 
     @Test
-    fun l8_monotonicRollbackPauseAndOffTimeDoNotInflateElapsed() = runVmTest {
+    fun l8_directMillisecondsSurvivePauseOffBoardRestoreAndExplicitReset() = runVmTest {
         val (repo, stats) = repos()
-        var now = 5_000L
-        val vm = vm(repo, stats, now = MonotonicClock { now })
-        vm.startNew(Difficulty.EASY)
+        var now = 10_000L
+        val vm = vm(repo, stats, saveFor(repo).copy(elapsedMs = 511_111L),
+            now = MonotonicClock { now }, exposeGame = true)
         runCurrent()
-        vm.startNew(Difficulty.EASY)
-        runCurrent()
-        vm.resume()
-        now = 6_000
+        assertEquals(511_111L, vm.state.value.elapsedMs)
+        now += 600
         advanceTimeBy(1001); runCurrent()
-        assertEquals(1_000, vm.state.value.elapsedMs)
-        now = 7_000
-        advanceTimeBy(1001); runCurrent()
-        assertEquals("each tick bills only its new monotonic delta", 2_000, vm.state.value.elapsedMs)
+        assertEquals(511_711L, vm.state.value.elapsedMs)
         vm.pause()
-        assertEquals(2_000, vm.state.value.elapsedMs)
-        now = 50_000
+        assertEquals(511_711L, vm.state.value.elapsedMs)
+        now += 90_000
         vm.resume()
+        runCurrent()
+        assertEquals("off-board time is excluded", 511_711L, vm.state.value.elapsedMs)
+        now += 600
         advanceTimeBy(1001); runCurrent()
-        assertEquals("off-board time is excluded", 2_000, vm.state.value.elapsedMs)
-        now = 100 // reboot/source reset: never add negative or future wall time
+        assertEquals("600 ms active + pause + 600 ms active", 512_311L, vm.state.value.elapsedMs)
+        vm.pause()
+        runCurrent()
+        val persisted = repo.savedGame.first()!!
+        assertEquals(512_311L, persisted.elapsedMs)
+
+        val restored = vm(repo, stats, persisted, now = MonotonicClock { now }, exposeGame = true)
+        runCurrent()
+        assertEquals("restore replaces the clock anchor, never double-counts the saved base", 512_311L,
+            restored.state.value.elapsedMs)
+        now += 888
         advanceTimeBy(1001); runCurrent()
-        assertEquals(2_000, vm.state.value.elapsedMs)
+        assertEquals(513_199L, restored.state.value.elapsedMs)
+        restored.startNew(Difficulty.EASY)
+        runCurrent()
+        assertEquals(0L, restored.state.value.elapsedMs)
+        now = 777
+        advanceTimeBy(1001); runCurrent()
+        assertEquals("explicit new game resets the segment anchor", 0L, restored.state.value.elapsedMs)
+        now += 600
+        advanceTimeBy(1001); runCurrent()
+        assertEquals(600L, restored.state.value.elapsedMs)
+    }
+
+    @Test
+    fun l8_lowMonotonicValueKeepsObservedResidualAndContinuesUplift() = runVmTest {
+        val (repo, stats) = repos()
+        var now = 1_000L
+        val vm = vm(repo, stats, now = MonotonicClock { now }, exposeGame = true)
+        vm.startNew(Difficulty.EASY)
+        runCurrent()
+        now = 1_699
+        advanceTimeBy(1001); runCurrent()
+        assertEquals("coarse observations retain sub-second residuals", 699L, vm.state.value.elapsedMs)
+        now = 10 // A source reset can be much lower than this segment's wall-clock-sized delta.
+        advanceTimeBy(1001); runCurrent()
+        assertEquals(699L, vm.state.value.elapsedMs)
+        now = 610
+        advanceTimeBy(1001); runCurrent()
+        assertEquals("the next positive delta adds from the residual, not a truncated observation", 1_299L,
+            vm.state.value.elapsedMs)
+    }
+
+    @Test
+    fun l8_elapsedLongPersistenceIsIndependentOfClientTimeZone() = runVmTest {
+        val (repo, stats) = repos()
+        val clientZone = java.time.ZoneId.of("Australia/Brisbane")
+        val wallClock = Clock.fixed(java.time.Instant.EPOCH, clientZone)
+        var now = 8_000L
+        val vm = vm(repo, stats, now = MonotonicClock { now }, wallClock = wallClock, exposeGame = true)
+        vm.startNew(Difficulty.EASY)
+        runCurrent()
+        now += 1_999
+        vm.pause()
+        runCurrent()
+        val saved = repo.savedGame.first()!!
+        assertEquals(1_999L, saved.elapsedMs)
+        assertEquals(clientZone, wallClock.zone)
+        val restored = vm(repo, stats, saved, now = MonotonicClock { now }, wallClock = wallClock, exposeGame = true)
+        runCurrent()
+        assertEquals(1_999L, restored.state.value.elapsedMs)
     }
 
     @Test

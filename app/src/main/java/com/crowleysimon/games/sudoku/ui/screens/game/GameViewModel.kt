@@ -133,7 +133,11 @@ class GameViewModel private constructor(
                 val started = segmentStartedMs
                 if (s.isInteractive && !s.paused && started != null) {
                     val now = ticker.nowMs()
-                    if (now < started) segmentStartedMs = now
+                    if (now < started) {
+                        // A source reset starts a new segment without discarding already-published residual ms.
+                        segmentStartedMs = now
+                        segmentBaseElapsedMs = s.elapsedMs
+                    }
                     val elapsed = elapsedAt(s, segmentStartedMs ?: now, now)
                     _state.value = s.copy(elapsedMs = elapsed, startedAtMs = segmentStartedMs ?: now)
                 }
