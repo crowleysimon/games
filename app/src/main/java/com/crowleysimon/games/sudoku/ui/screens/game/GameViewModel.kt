@@ -197,7 +197,12 @@ class GameViewModel private constructor(
             initialDecision = true
             if (dirty) scheduleSave(immediate = true)
             if (!explicitlyStarted && _state.value.loadStatus == GameLoadStatus.Loading) {
-                startGeneration(storedDefaultDifficulty(), explicit = false)
+                val difficulty = storedDefaultDifficulty()
+                // Reading settings may suspend while a user starts a game. Never let the
+                // stale implicit decision replace that explicit choice when it resumes.
+                if (!explicitlyStarted && _state.value.loadStatus == GameLoadStatus.Loading) {
+                    startGeneration(difficulty, explicit = false)
+                }
             }
         }
     }

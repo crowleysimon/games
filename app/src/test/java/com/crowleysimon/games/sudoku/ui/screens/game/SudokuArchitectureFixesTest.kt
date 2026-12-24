@@ -2,6 +2,8 @@ package com.crowleysimon.games.sudoku.ui.screens.game
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.viewModelScope
 import com.crowleysimon.games.sudoku.data.GameRepository
 import com.crowleysimon.games.sudoku.data.SavedGame
@@ -16,6 +18,7 @@ import com.crowleysimon.games.sudoku.game.Generator
 import com.crowleysimon.games.sudoku.game.MonotonicClock
 import com.crowleysimon.games.sudoku.game.SudokuRules
 import com.crowleysimon.games.sudoku.game.Solver
+import com.crowleysimon.games.settings.SettingsStore
 import java.io.File
 import java.time.Clock
 import java.util.concurrent.atomic.AtomicInteger
@@ -26,6 +29,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.TestResult
@@ -98,6 +102,24 @@ class SudokuArchitectureFixesTest {
         if (exposeGame) viewModel.onGameShown()
     }
 
+    /** Allow real workers to run while draining Main without advancing virtual deadlines. */
+    private fun TestScope.awaitCondition(description: () -> String, condition: () -> Boolean) {
+        try {
+            runBlocking {
+                withTimeout(10_000) {
+                    while (!condition()) {
+                        runCurrent()
+                        yield()
+                    }
+                }
+            }
+        } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+            throw AssertionError("Timed out: ${description()}", timeout)
+        }
+        runCurrent()
+        check(condition()) { "Main dispatch did not settle: ${description()}" }
+    }
+
     private fun TestScope.saveFor(repo: GameRepository, completed: Boolean = false): SavedGame =
         SavedGame(
             difficulty = Difficulty.HARD, puzzle = generated.first.toList(),
@@ -121,15 +143,8 @@ class SudokuArchitectureFixesTest {
         vm.placeDigit(1)
         assertEquals(0, vm.state.value.selected)
         runCurrent()
-        val thread = withTimeout(15_000) { worker.await() }
-        assertFalse(thread.startsWith("TestMain"))
-        withTimeout(15_000) {
-            while (vm.state.value.loadStatus == GameLoadStatus.Loading) {
-                runCurrent()
-                withContext(Dispatchers.Default) { yield() }
-            }
-        }
-        assertEquals(GameLoadStatus.Ready, vm.state.value.loadStatus)
+        awaitCondition({ "off-Main generation" }) { worker.isCompleted && vm.state.value.loadStatus == GameLoadStatus.Ready }
+        assertFalse(worker.getCompleted().startsWith("TestMain"))
         assertTrue(repo.hasSavedGame.first() == false) // an unseen board is not a phantom save
     }
 
@@ -256,11 +271,51 @@ class SudokuArchitectureFixesTest {
     }
 
     @Test
+    fun h1_explicitStartDuringInitialSettingsReadKeepsUserDifficulty() = runVmTest {
+        val (repo, stats) = repos()
+        val settingsRequested = CompletableDeferred<Unit>()
+        val releaseSettings = CompletableDeferred<Unit>()
+        val preferences = object : DataStore<Preferences> {
+            override val data = flow {
+                settingsRequested.complete(Unit)
+                releaseSettings.await()
+                emit(emptyPreferences())
+            }
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+                error("not used")
+        }
+        val starts = mutableListOf<Difficulty>()
+        val vm = GameViewModel(
+            repo, stats, SettingsStore(preferences), Clock.systemUTC(),
+            monotonicClock = MonotonicClock { 1000 }, workerDispatcher = dispatcher,
+            engine = { difficulty, _ ->
+                starts += difficulty
+                generated.first.copyOf() to generated.second.copyOf()
+            },
+        ).also(viewModels::add)
+
+        runCurrent()
+        assertTrue(settingsRequested.isCompleted)
+        vm.startNew(Difficulty.EASY)
+        runCurrent()
+        assertEquals(GameLoadStatus.Ready, vm.state.value.loadStatus)
+        assertEquals(Difficulty.EASY, vm.state.value.difficulty)
+
+        releaseSettings.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(Difficulty.EASY), starts)
+        assertEquals(Difficulty.EASY, vm.state.value.difficulty)
+        advanceTimeBy(301)
+        runCurrent()
+        assertEquals(Difficulty.EASY, repo.savedGame.first()?.difficulty)
+    }
+
+    @Test
     fun h1_supersededGenerationCannotInstallAndTimeoutHasExplicitState() = runVmTest {
         val (repo, stats) = repos()
         val first = CompletableDeferred<Unit>()
         val calls = AtomicInteger()
-        val vm = vm(repo, stats, workerDispatcher = Dispatchers.Default, engine = { _, budget ->
+        val vm = vm(repo, stats, saved = saveFor(repo), workerDispatcher = Dispatchers.Default, engine = { _, budget ->
             val call = calls.incrementAndGet()
             if (call == 1) {
                 try {
@@ -273,16 +328,12 @@ class SudokuArchitectureFixesTest {
             generated.first.copyOf() to generated.second.copyOf()
         })
         vm.startNew(Difficulty.HARD)
-        while (calls.get() == 0) yield()
+        awaitCondition({ "superseded worker start calls=${calls.get()} status=${vm.state.value.loadStatus}" }) { calls.get() > 0 }
         vm.startNew(Difficulty.EASY)
-        withTimeout(2_000) {
-            while (vm.state.value.loadStatus != GameLoadStatus.GenerationFailed) yield()
-        }
-        assertEquals(GameLoadStatus.GenerationFailed, vm.state.value.loadStatus)
+        awaitCondition({ "budget failure calls=${calls.get()} status=${vm.state.value.loadStatus}" }) { vm.state.value.loadStatus == GameLoadStatus.GenerationFailed }
         assertEquals(0, vm.state.value.puzzle.count { it != 0 })
         vm.retryGeneration()
-        withTimeout(2_000) { while (vm.state.value.loadStatus != GameLoadStatus.Ready) yield() }
-        assertEquals(GameLoadStatus.Ready, vm.state.value.loadStatus)
+        awaitCondition({ "retry calls=${calls.get()} status=${vm.state.value.loadStatus}" }) { vm.state.value.loadStatus == GameLoadStatus.Ready }
         assertArrayEquals(generated.first, vm.state.value.puzzle)
         assertEquals(3, calls.get())
     }
