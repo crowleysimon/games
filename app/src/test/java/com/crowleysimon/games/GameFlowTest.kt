@@ -172,18 +172,19 @@ class GameFlowTest {
     }
 
     /**
-     * Verifies the board opens on the first editable cell, places a `1` with
-     * the real digit key, and returns the cell index.
+     * Verifies the board opens on the first editable cell, places its correct
+     * solution digit with the real key path, and returns the cell and digit.
      */
-    private fun placeOneInTheFirstEmptyCell(): Int {
+    private fun placeCorrectDigitInTheFirstEmptyCell(): Pair<Int, Int> {
         val viewModel = gameViewModel()
         val emptyIndex = viewModel.state.value.puzzle.indexOfFirst { it == 0 }
         assertTrue("the generated board has an empty cell", emptyIndex >= 0)
         assertEquals("the selection opens on the first empty cell", emptyIndex, viewModel.state.value.selected)
 
-        press(KeyEvent.KEYCODE_1)
-        assertTrue("the digit reached the real view model", pumpUntil { viewModel.state.value.entries[emptyIndex] == 1 })
-        return emptyIndex
+        val digit = viewModel.state.value.solution[emptyIndex]
+        press(KeyEvent.KEYCODE_0 + digit)
+        assertTrue("the digit reached the real view model", pumpUntil { viewModel.state.value.entries[emptyIndex] == digit })
+        return emptyIndex to digit
     }
 
     private fun digitRenderedInACell(digit: String): Boolean =
@@ -206,26 +207,26 @@ class GameFlowTest {
     fun newGameFlow() {
         startEasyGame()
 
-        val emptyIndex = placeOneInTheFirstEmptyCell()
+        val (emptyIndex, digit) = placeCorrectDigitInTheFirstEmptyCell()
 
         assertTrue("the board still holds 81 cells", cellCount() == 81)
         assertTrue(
             "the placed digit renders inside a cell",
-            pumpUntil { digitRenderedInACell("1") },
+            pumpUntil { digitRenderedInACell(digit.toString()) },
         )
         // The real graph owns the value, not just the composition.
-        assertEquals(1, gameViewModel().state.value.entries[emptyIndex])
+        assertEquals(digit, gameViewModel().state.value.entries[emptyIndex])
     }
 
     @Test
     fun saveResumeFlow() {
         startEasyGame()
-        val emptyIndex = placeOneInTheFirstEmptyCell()
+        val (emptyIndex, digit) = placeCorrectDigitInTheFirstEmptyCell()
 
         // The debounced autosave runs on Dispatchers.IO; wait for disk.
         assertTrue(
             "the game was autosaved",
-            pumpUntil(timeoutMillis = 10_000) { savedEntries()?.getOrNull(emptyIndex) == 1 },
+            pumpUntil(timeoutMillis = 10_000) { savedEntries()?.getOrNull(emptyIndex) == digit },
         )
 
         // Back pauses/pops the game and returns the Sudoku menu.
@@ -250,11 +251,11 @@ class GameFlowTest {
         val viewModel = gameViewModel()
         assertTrue(
             "the placed digit was restored onto the board",
-            pumpUntil { viewModel.state.value.entries[emptyIndex] == 1 },
+            pumpUntil { viewModel.state.value.entries[emptyIndex] == digit },
         )
         assertTrue(
             "the restored digit renders inside a cell",
-            pumpUntil { digitRenderedInACell("1") },
+            pumpUntil { digitRenderedInACell(digit.toString()) },
         )
     }
 

@@ -216,11 +216,30 @@ class SudokuGameplayFlowTest {
             "held digit 3 kept candidate 3 enabled",
             3 in Notes.candidates(vm.state.value.notes[emptyIndex]),
         )
-
         // Holding Call must fill exactly one hint cell, not 4.
         val filledBefore = vm.state.value.entries.count { it != 0 }
         driver.held(KeyEvent.KEYCODE_CALL, repeats = 3)
         val filledAfter = vm.state.value.entries.count { it != 0 }
         assertEquals("held Call filled exactly one cell", filledBefore + 1, filledAfter)
+    }
+
+    @Test
+    fun hardwareOkAndPoundToggleNotesWithoutChangingOtherKeyContracts() {
+        driver.startEasySudoku()
+        val vm = gameViewModel()
+        val selected = vm.state.value.selected
+        assertFalse(vm.state.value.notesMode)
+        driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue("real Activity OK dispatch enabled notes", driver.pumpUntil { vm.state.value.notesMode })
+        val digit = vm.state.value.solution[selected]
+        driver.press(KeyEvent.KEYCODE_1 + digit - 1)
+        assertTrue(digit in Notes.candidates(vm.state.value.notes[selected]))
+        driver.press(KeyEvent.KEYCODE_POUND)
+        assertTrue(driver.pumpUntil { !vm.state.value.notesMode })
+        driver.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        val expected = selected / 9 * 9 + (selected % 9 + 1) % 9
+        assertTrue(driver.pumpUntil { vm.state.value.selected == expected })
+        driver.press(KeyEvent.KEYCODE_CALL)
+        assertTrue(driver.pumpUntil { vm.state.value.entries.count { it != 0 } == 1 })
     }
 }

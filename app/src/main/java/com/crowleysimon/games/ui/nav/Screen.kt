@@ -75,7 +75,7 @@ fun Screen.saveKey(): String = when (this) {
     Screen.More -> "more"
     Screen.Settings -> "settings"
     Screen.Stats -> "stats"
-    is Screen.Complete -> "$COMPLETE_SAVE_KEY_PREFIX${this.difficulty.name}-${this.elapsedMs}"
+    is Screen.Complete -> "$COMPLETE_SAVE_KEY_PREFIX${this.difficulty.name}-${this.elapsedMs}-${if (this.isNewBest) 1 else 0}"
     Screen.Difficulty -> "difficulty"
 }
 
@@ -128,9 +128,16 @@ fun screenFromSaveKey(key: String): Screen? {
     val remainder = key.removePrefix(COMPLETE_SAVE_KEY_PREFIX)
     val separator = remainder.lastIndexOf('-')
     if (separator <= 0) return null
+    val bestSeparator = remainder.lastIndexOf('-', separator - 1)
+    if (bestSeparator <= 0) return null
     val difficulty = runCatching {
-        GameDifficulty.valueOf(remainder.substring(0, separator))
+        GameDifficulty.valueOf(remainder.substring(0, bestSeparator))
     }.getOrNull() ?: return null
-    val elapsedMs = remainder.substring(separator + 1).toLongOrNull() ?: return null
-    return Screen.Complete(elapsedMs = elapsedMs, difficulty = difficulty)
+    val elapsedMs = remainder.substring(bestSeparator + 1, separator).toLongOrNull() ?: return null
+    val isNewBest = when (remainder.substring(separator + 1)) {
+        "1" -> true
+        "0" -> false
+        else -> return null
+    }
+    return Screen.Complete(elapsedMs = elapsedMs, difficulty = difficulty, isNewBest = isNewBest)
 }

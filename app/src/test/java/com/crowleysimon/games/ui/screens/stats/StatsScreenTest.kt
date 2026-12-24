@@ -13,6 +13,7 @@ import com.crowleysimon.games.testing.MainDispatcherRule
 import java.io.File
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -22,9 +23,12 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@OptIn(ExperimentalCoroutinesApi::class)
 class StatsScreenTest {
+    private val scheduler = kotlinx.coroutines.test.TestCoroutineScheduler()
+
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = MainDispatcherRule(kotlinx.coroutines.test.UnconfinedTestDispatcher(scheduler))
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -91,5 +95,24 @@ class StatsScreenTest {
 
         awaitText("No completed puzzles yet")
         composeRule.onNodeWithText("1 EASY · Best — · Completed 0").assertDoesNotExist()
+    }
+
+    @Test
+    fun failedReadDoesNotPretendProgressIsEmpty() {
+        val broken = object : DataStore<Stats> {
+            override val data = kotlinx.coroutines.flow.flow<Stats> { throw java.io.IOException("injected read failure") }
+            override suspend fun updateData(transform: suspend (Stats) -> Stats): Stats =
+                error("not used by this read-only test")
+        }
+        val vm = StatsViewModel(StatsRepository(broken)).also { viewModels += it }
+        composeRule.setContent { StatsScreen(viewModel = vm, onBack = {}) }
+        repeat(3) {
+            scheduler.advanceTimeBy(200L)
+            scheduler.runCurrent()
+            composeRule.waitForIdle()
+        }
+        awaitText("Statistics unavailable")
+        composeRule.onNodeWithText("No completed puzzles yet").assertDoesNotExist()
+        org.junit.Assert.assertEquals(true, vm.readFailed.value)
     }
 }

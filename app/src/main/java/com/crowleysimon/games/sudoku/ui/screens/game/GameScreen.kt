@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -104,8 +105,8 @@ fun GameScreen(
         SudokuRules.conflicts(grid)
     }
 
-    LaunchedEffect(state.completed) {
-        if (state.completed) onComplete()
+    LaunchedEffect(state.completed, state.completionCommitted) {
+        if (state.completed && state.completionCommitted) onComplete()
     }
 
     val focusRequester = remember { FocusRequester() }
@@ -149,30 +150,56 @@ fun GameScreen(
             }
         }
 
-        GameGrid(
-            state = state,
-            conflicts = conflicts,
-            onCellClick = { index ->
-                viewModel.selectCell(index)
-            },
-            onCandidateClick = { index, digit ->
-                viewModel.selectCell(index)
-                if (viewModel.state.value.notesMode) viewModel.placeDigit(digit)
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(8.dp),
-        )
+        if (state.loadStatus == GameLoadStatus.Ready) {
+            GameGrid(
+                state = state,
+                conflicts = conflicts,
+                onCellClick = viewModel::selectCell,
+                onCandidateClick = { index, digit ->
+                    viewModel.selectCell(index)
+                    if (viewModel.state.value.notesMode) viewModel.placeDigit(digit)
+                },
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(8.dp),
+            )
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (state.recoveredInvalidSave) R.string.game_invalid_save
+                        else if (state.loadStatus == GameLoadStatus.GenerationFailed) R.string.game_generation_failed
+                        else R.string.game_loading,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+                if (state.loadStatus == GameLoadStatus.GenerationFailed) {
+                    Button(onClick = viewModel::retryGeneration) {
+                        Text(stringResource(R.string.game_start_new))
+                    }
+                }
+            }
+        }
 
         // Status line
         Text(
-            text = if (state.notesMode) stringResource(R.string.game_status_notes) else "",
+            text = when {
+                state.persistenceStatus == PersistenceStatus.Unsaved -> stringResource(R.string.game_save_failed)
+                state.persistenceStatus == PersistenceStatus.Retrying -> stringResource(R.string.game_save_retrying)
+                state.notesMode -> stringResource(R.string.game_status_notes)
+                else -> ""
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clickable(enabled = state.persistenceStatus == PersistenceStatus.Unsaved) {
+                    viewModel.retryPersistence()
+                },
         )
 
         HintBar(
@@ -204,6 +231,13 @@ private fun handleGameKey(
         return true
     }
     return when (event.key) {
+        Key.DirectionCenter -> {
+            if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
+                if (viewModel.state.value.loadStatus == GameLoadStatus.GenerationFailed) viewModel.retryGeneration()
+                else viewModel.toggleNotesMode()
+            }
+            true
+        }
         Key.Zero -> {
             if (isInitialPress(event.nativeKeyEvent.repeatCount)) viewModel.clearCell()
             true

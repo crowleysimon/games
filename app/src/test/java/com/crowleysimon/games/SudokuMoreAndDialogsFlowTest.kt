@@ -138,11 +138,12 @@ class SudokuMoreAndDialogsFlowTest {
         val vm = gameViewModel()
         val cell = vm.state.value.selected
 
-        driver.press(KeyEvent.KEYCODE_5)
+        val digit = vm.state.value.solution[cell]
+        driver.press(KeyEvent.KEYCODE_0 + digit)
         assertTrue(
             "game autosaved to disk",
             driver.pumpUntil(timeoutMillis = 10_000) {
-                runBlocking { gameRepository.savedGame.first()?.entries?.getOrNull(cell) == 5 }
+                runBlocking { gameRepository.savedGame.first()?.entries?.getOrNull(cell) == digit }
             },
         )
 
