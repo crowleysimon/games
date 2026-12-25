@@ -1,14 +1,14 @@
 package com.crowleysimon.games
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.lifecycle.ViewModelProvider
 import com.crowleysimon.games.settings.HintBarStyle
 import com.crowleysimon.games.settings.SettingsStore
 import com.crowleysimon.games.settings.ThemeMode
 import com.crowleysimon.games.sudoku.data.StatsRepository
 import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
+import com.crowleysimon.games.testing.robots.GamesAppRobot
+import com.crowleysimon.games.testing.robots.activity.GameplayRobot
 import com.crowleysimon.games.testing.FlowTestDriver
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -40,7 +40,7 @@ class SettingsAndStatsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = GamesAppRobot()
 
     @Inject
     lateinit var settingsStore: SettingsStore
@@ -49,15 +49,15 @@ class SettingsAndStatsFlowTest {
     lateinit var statsRepository: StatsRepository
 
     private lateinit var driver: FlowTestDriver
+    private val board by lazy { GameplayRobot(robot) }
 
-    private fun gameViewModel(): GameViewModel =
-        ViewModelProvider(composeRule.activity, composeRule.activity.defaultViewModelProviderFactory)
-            .get(GameViewModel::class.java)
+
+    private fun gameViewModel(): GameViewModel = robot.viewModel()
 
     @Before
     fun setUp() {
         hiltRule.inject()
-        driver = FlowTestDriver(composeRule)
+        driver = robot.driver
     }
 
     @Test
@@ -115,8 +115,8 @@ class SettingsAndStatsFlowTest {
         )
 
         // Recreate Activity and verify Settings screen retains updated values.
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitForIdle()
+        robot.recreateActivity()
+        robot.waitForIdle()
         driver.awaitText(
             driver.str(R.string.settings_hint_bar, driver.str(R.string.settings_hint_style_compact)),
             substring = true,
@@ -156,7 +156,7 @@ class SettingsAndStatsFlowTest {
         // Return to Hub and start an Easy Sudoku game.
         driver.pressBack()
         driver.awaitText(driver.str(R.string.game_sudoku_subtitle))
-        driver.startEasySudoku()
+        board.startEasyGame()
 
         // Timer text ("0:00") must not be rendered when showTimer is false.
         assertTrue(
@@ -191,7 +191,7 @@ class SettingsAndStatsFlowTest {
 
     @Test
     fun completingSudokuRecordsStatsAndDisplaysOnStatsScreen() {
-        driver.startEasySudoku()
+        board.startEasyGame()
         val vm = gameViewModel()
 
         // Solve the puzzle via the real hint engine.

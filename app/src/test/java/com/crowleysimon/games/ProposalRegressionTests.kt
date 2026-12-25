@@ -1,12 +1,7 @@
 package com.crowleysimon.games
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import com.crowleysimon.games.game2048.ui.More2048Screen
-import com.crowleysimon.games.sudoku.ui.screens.difficulty.DifficultyScreen
-import com.crowleysimon.games.ui.theme.GamesTheme
+import com.crowleysimon.games.testing.robots.ScreenTestHarness
+import com.crowleysimon.games.testing.robots.commonui.ProposalRegressionRobot
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -17,36 +12,25 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ProposalRegressionTests {
     @get:Rule
-    val rule = createComposeRule()
+    val composeRule = ScreenTestHarness()
+
+    private val proposal = ProposalRegressionRobot(composeRule)
 
     @Test
     fun more2048HidesUndoOnceBoardIsGameOver() {
-        rule.setContent {
-            GamesTheme {
-                More2048Screen(canUndo = true, gameOver = true)
-            }
-        }
-        rule.onNodeWithText("Undo").assertDoesNotExist()
+        proposal.showMore2048(canUndo = true, gameOver = true)
+        proposal.assertUndoAbsent()
     }
 
     @Test
     fun difficultyScreenConfirmsBeforeReplacingSavedGame() {
         var started = false
-        rule.setContent {
-            GamesTheme {
-                DifficultyScreen(
-                    hasSavedGame = true,
-                    onStart = { started = true },
-                )
-            }
-        }
-        rule.onNodeWithText("EASY", substring = true).performClick()
-        rule.waitForIdle()
+        proposal.showDifficulty(hasSavedGame = true, onStart = { started = true })
+        proposal.chooseEasyDifficulty()
         assertFalse(started)
-        rule.onNodeWithText("New game?").assertIsDisplayed()
+        proposal.assertNewGameConfirmationDisplayed()
 
-        rule.onNodeWithText("New game").performClick()
-        rule.waitForIdle()
+        proposal.confirmNewGame()
         assertTrue(started)
     }
 }

@@ -1,8 +1,5 @@
 package com.crowleysimon.games
 
-import android.view.KeyEvent
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.lifecycle.ViewModelProvider
 import com.crowleysimon.games.fifteen.data.FifteenRepository
 import com.crowleysimon.games.fifteen.engine.FifteenRules
 import com.crowleysimon.games.fifteen.ui.FifteenViewModel
@@ -13,6 +10,12 @@ import com.crowleysimon.games.mastermind.ui.MastermindViewModel
 import com.crowleysimon.games.minesweeper.data.MinesweeperRepository
 import com.crowleysimon.games.minesweeper.ui.MinesweeperViewModel
 import com.crowleysimon.games.testing.FlowTestDriver
+import com.crowleysimon.games.testing.robots.GamesAppRobot
+import com.crowleysimon.games.testing.robots.activity.FifteenPuzzleGameRobot
+import com.crowleysimon.games.testing.robots.activity.GamesHubRobot
+import com.crowleysimon.games.testing.robots.activity.LightsOutGameRobot
+import com.crowleysimon.games.testing.robots.activity.MastermindGameRobot
+import com.crowleysimon.games.testing.robots.activity.MinesweeperGameRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -43,7 +46,7 @@ class ArcadeGamesFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = GamesAppRobot()
 
     @Inject
     lateinit var lightsOutRepository: LightsOutRepository
@@ -58,29 +61,36 @@ class ArcadeGamesFlowTest {
     lateinit var minesweeperRepository: MinesweeperRepository
 
     private lateinit var driver: FlowTestDriver
+    private lateinit var hub: GamesHubRobot
+    private lateinit var lightsOut: LightsOutGameRobot
+    private lateinit var fifteen: FifteenPuzzleGameRobot
+    private lateinit var mastermind: MastermindGameRobot
+    private lateinit var minesweeper: MinesweeperGameRobot
 
     @Before
     fun setUp() {
         hiltRule.inject()
-        driver = FlowTestDriver(composeRule)
+        driver = robot.driver
+        hub = GamesHubRobot(robot)
+        lightsOut = LightsOutGameRobot(robot)
+        fifteen = FifteenPuzzleGameRobot(robot)
+        mastermind = MastermindGameRobot(robot)
+        minesweeper = MinesweeperGameRobot(robot)
     }
 
     @Test
     fun lightsOutPlaysSavesUndoesViaMoreAndOpensStats() {
-        driver.awaitText(driver.str(R.string.game_lightsout_subtitle))
+        hub.openLightsOut()
+        lightsOut.awaitBoard()
 
-        // Hub row 6 = Lights Out.
-        driver.press(KeyEvent.KEYCODE_6)
-        driver.awaitText("${driver.str(R.string.lightsout_lit)}:", substring = true)
-
-        val vm = ViewModelProvider(composeRule.activity)[LightsOutViewModel::class.java]
+        val vm: LightsOutViewModel = lightsOut.viewModel()
         assertTrue("Lights Out board generated", driver.pumpUntil { vm.state.value.litCount > 0 })
 
         // Move cursor and toggle a light with OK.
         val startCursor = vm.state.value.cursorIndex
-        driver.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        lightsOut.moveCursorRight()
         assertTrue("cursor moved right", driver.pumpUntil { vm.state.value.cursorIndex != startCursor })
-        driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        lightsOut.toggleCurrentLight()
         assertTrue("move counted", driver.pumpUntil { vm.state.value.moves == 1 })
         assertTrue(
             "Lights Out persisted to disk",
@@ -90,48 +100,34 @@ class ArcadeGamesFlowTest {
         )
 
         // * opens More Lights Out -> OK triggers Undo (first row when canUndo=true).
-        driver.press(KeyEvent.KEYCODE_STAR)
-        driver.awaitText(driver.str(R.string.more_action_undo), substring = true)
-        driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        driver.awaitText("${driver.str(R.string.lightsout_moves)}: 0", substring = true)
+        lightsOut.undoFromMore()
         assertEquals(0, vm.state.value.moves)
 
         // Make another move so the game is in progress, then Back -> Hub -> # Stats.
-        driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        lightsOut.toggleCurrentLight()
         assertTrue("second move counted", driver.pumpUntil { vm.state.value.moves == 1 })
-        driver.pressBack()
-        driver.awaitText(driver.str(R.string.game_lightsout_subtitle))
-        driver.awaitText(driver.str(R.string.hub_in_progress))
+        lightsOut.backToHub()
+        hub.awaitLightsOutSelected()
+        hub.awaitInProgressMarker()
 
         // Hub remembers selection on Lights Out (row 6); # opens Lights Out stats.
-        driver.press(KeyEvent.KEYCODE_POUND)
-        driver.awaitText(driver.str(R.string.title_lightsout_stats))
+        hub.openSelectedGameStats()
+        lightsOut.awaitStats()
     }
 
     @Test
     fun fifteenPuzzleSlidesSavesUndoesAndOpensStats() {
-        driver.awaitText(driver.str(R.string.game_fifteen_subtitle))
+        hub.openFifteen()
+        fifteen.awaitBoard()
 
-        // Hub row 5 = 15-Puzzle.
-        driver.press(KeyEvent.KEYCODE_5)
-        driver.awaitText("${driver.str(R.string.fifteen_moves)}:", substring = true)
-
-        val vm = ViewModelProvider(composeRule.activity)[FifteenViewModel::class.java]
+        val vm: FifteenViewModel = fifteen.viewModel()
         assertTrue(
             "15-Puzzle shuffled board loaded",
             driver.pumpUntil { vm.state.value.cells != FifteenRules.SOLVED },
         )
 
         // Try each D-pad direction until a legal tile slide occurs.
-        for (dir in listOf(
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN,
-        )) {
-            driver.press(dir)
-            if (vm.state.value.moves > 0) break
-        }
+        fifteen.slideUntilOneMoveSucceeds()
         assertTrue("at least one slide succeeded", vm.state.value.moves == 1)
         assertTrue(
             "15-Puzzle persisted to disk",
@@ -141,41 +137,35 @@ class ArcadeGamesFlowTest {
         )
 
         // # on 15-Puzzle screen undoes the last slide directly.
-        driver.press(KeyEvent.KEYCODE_POUND)
+        fifteen.undoLastSlide()
         assertTrue("slide undone via #", driver.pumpUntil { vm.state.value.moves == 0 })
 
         // Back to Hub (remembers selection on 15-Puzzle) and open 15-Puzzle stats.
-        driver.pressBack()
-        driver.awaitText(driver.str(R.string.game_fifteen_subtitle))
-        driver.press(KeyEvent.KEYCODE_POUND)
-        driver.awaitText(driver.str(R.string.title_fifteen_stats))
+        fifteen.backToHub()
+        hub.awaitFifteenSelected()
+        hub.openSelectedGameStats()
+        fifteen.awaitStats()
     }
 
     @Test
     fun mastermindEntersBackspacesSubmitsGuessAndPersists() {
-        driver.awaitText(driver.str(R.string.game_mastermind_subtitle))
+        hub.openMastermind()
+        mastermind.awaitGuesses(0)
 
-        // Hub row 7 = Mastermind.
-        driver.press(KeyEvent.KEYCODE_7)
-        driver.awaitText(driver.str(R.string.mastermind_guesses, 0, 8))
-
-        val vm = ViewModelProvider(composeRule.activity)[MastermindViewModel::class.java]
+        val vm: MastermindViewModel = mastermind.viewModel()
         assertTrue("secret generated", driver.pumpUntil { vm.state.value.secret.size == 4 })
 
         // Enter 1, 2, 3, 4; backspace 4 with 0; enter 5; submit with OK.
-        driver.press(KeyEvent.KEYCODE_1)
-        driver.press(KeyEvent.KEYCODE_2)
-        driver.press(KeyEvent.KEYCODE_3)
-        driver.press(KeyEvent.KEYCODE_4)
+        mastermind.enterDigits(1, 2, 3, 4)
         assertEquals(listOf(1, 2, 3, 4), vm.state.value.currentInput)
 
-        driver.press(KeyEvent.KEYCODE_0)
+        mastermind.backspace()
         assertEquals(listOf(1, 2, 3), vm.state.value.currentInput)
 
-        driver.press(KeyEvent.KEYCODE_5)
-        driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        mastermind.enterDigit(5)
+        mastermind.submitGuess()
 
-        driver.awaitText(driver.str(R.string.mastermind_guesses, 1, 8))
+        mastermind.awaitGuesses(1)
         assertTrue(
             "Mastermind persisted to disk",
             driver.pumpUntil(timeoutMillis = 10_000) {
@@ -184,59 +174,52 @@ class ArcadeGamesFlowTest {
         )
 
         // Back to Hub shows In progress (selection stays on Mastermind); # opens Mastermind stats.
-        driver.pressBack()
-        driver.awaitText(driver.str(R.string.game_mastermind_subtitle))
-        driver.awaitText(driver.str(R.string.hub_in_progress))
-        driver.press(KeyEvent.KEYCODE_POUND)
-        driver.awaitText(driver.str(R.string.title_mastermind_stats))
+        mastermind.backToHub()
+        hub.awaitMastermindSelected()
+        hub.awaitInProgressMarker()
+        hub.openSelectedGameStats()
+        mastermind.awaitStats()
     }
 
     @Test
     fun heldMastermindDigitAndBackspaceCollapseToSingleAction() {
-        driver.awaitText(driver.str(R.string.game_mastermind_subtitle))
+        hub.openMastermind()
+        mastermind.awaitGuesses(0)
 
-        // Hub row 7 = Mastermind.
-        driver.press(KeyEvent.KEYCODE_7)
-        driver.awaitText(driver.str(R.string.mastermind_guesses, 0, 8))
-
-        val vm = ViewModelProvider(composeRule.activity)[MastermindViewModel::class.java]
+        val vm: MastermindViewModel = mastermind.viewModel()
         assertTrue("secret generated", driver.pumpUntil { vm.state.value.secret.size == 4 })
 
-        driver.press(KeyEvent.KEYCODE_1)
-        driver.press(KeyEvent.KEYCODE_2)
+        mastermind.enterDigits(1, 2)
         assertEquals(listOf(1, 2), vm.state.value.currentInput)
 
         // Holding clear must delete exactly one digit, not the whole guess.
-        driver.held(KeyEvent.KEYCODE_0, repeats = 3)
+        mastermind.holdBackspace(repeats = 3)
         assertEquals("held clear deleted exactly one digit", listOf(1), vm.state.value.currentInput)
 
         // Holding digit 3 must append it once, not fill the remaining slots.
-        driver.held(KeyEvent.KEYCODE_3, repeats = 3)
+        mastermind.holdDigit(3, repeats = 3)
         assertEquals("held digit 3 appended exactly once", listOf(1, 3), vm.state.value.currentInput)
     }
 
     @Test
     fun minesweeperFlagsRevealsPersistsAndOpensStats() {
-        driver.awaitText(driver.str(R.string.game_minesweeper_subtitle))
+        hub.openMinesweeper()
+        minesweeper.awaitMinesLeft(10)
 
-        // Hub row 3 = Minesweeper.
-        driver.press(KeyEvent.KEYCODE_3)
-        driver.awaitText(driver.str(R.string.minesweeper_mines_left, 10))
-
-        val vm = ViewModelProvider(composeRule.activity)[MinesweeperViewModel::class.java]
+        val vm: MinesweeperViewModel = minesweeper.viewModel()
         val startCursor = vm.state.value.cursorIndex
 
         // Move cursor, flag with #, unflag with #, then reveal with OK.
-        driver.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        minesweeper.moveCursorDown()
         assertTrue("cursor moved down", driver.pumpUntil { vm.state.value.cursorIndex != startCursor })
 
-        driver.press(KeyEvent.KEYCODE_POUND)
-        driver.awaitText(driver.str(R.string.minesweeper_mines_left, 9))
+        minesweeper.toggleFlag()
+        minesweeper.awaitMinesLeft(9)
 
-        driver.press(KeyEvent.KEYCODE_POUND)
-        driver.awaitText(driver.str(R.string.minesweeper_mines_left, 10))
+        minesweeper.toggleFlag()
+        minesweeper.awaitMinesLeft(10)
 
-        driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        minesweeper.revealCurrentCell()
         assertTrue(
             "reveal started and persisted Minesweeper board",
             driver.pumpUntil(timeoutMillis = 10_000) {
@@ -245,9 +228,9 @@ class ArcadeGamesFlowTest {
         )
 
         // Back to Hub (selection stays on Minesweeper) and open Minesweeper stats via #.
-        driver.pressBack()
-        driver.awaitText(driver.str(R.string.game_minesweeper_subtitle))
-        driver.press(KeyEvent.KEYCODE_POUND)
-        driver.awaitText(driver.str(R.string.title_minesweeper_stats))
+        minesweeper.backToHub()
+        hub.awaitMinesweeperSelected()
+        hub.openSelectedGameStats()
+        minesweeper.awaitStats()
     }
 }

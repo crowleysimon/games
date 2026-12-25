@@ -1,16 +1,11 @@
 package com.crowleysimon.games.ui.screens.hub
 
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.games.R
 import com.crowleysimon.games.games.GameId
 import com.crowleysimon.games.games.GameInfo
 import com.crowleysimon.games.testing.MainDispatcherRule
+import com.crowleysimon.games.testing.robots.ScreenTestHarness
+import com.crowleysimon.games.testing.robots.commonui.HubRobot
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,7 +22,9 @@ class HubScreenTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = ScreenTestHarness()
+
+    private val hub = HubRobot(composeRule)
 
     private fun viewModel(saved: Boolean = false, include2048: Boolean = false) = HubViewModel(
         buildSet {
@@ -60,48 +57,41 @@ class HubScreenTest {
         onSettings: () -> Unit = {},
         onStats: (GameId) -> Unit = {},
     ) {
-        composeRule.setContent {
-            HubScreen(
-                viewModel = viewModel(saved, include2048),
-                onOpen = onOpen,
-                onNewGame = onNewGame,
-                onSettings = onSettings,
-                onStats = onStats,
-            )
-        }
-        composeRule.waitForIdle()
+        hub.show(
+            viewModel = viewModel(saved, include2048),
+            onOpen = onOpen,
+            onNewGame = onNewGame,
+            onSettings = onSettings,
+            onStats = onStats,
+        )
     }
 
     @Test
     fun rendersTheRegisteredGame() {
         show()
-        composeRule.onNodeWithText("Games").assertExists()
-        composeRule.onNodeWithText("Sudoku").assertExists()
-        composeRule.onNodeWithText("9×9 · Easy–Expert").assertExists()
+        hub.assertSudokuRegistrationExists()
     }
 
     @Test
     fun showsAnInProgressMarker() {
         show(saved = true)
-        composeRule.onAllNodesWithText("In progress").fetchSemanticsNodes().let {
-            assertTrue(it.isNotEmpty())
-        }
+        hub.assertInProgressMarkerPresent()
     }
 
     @Test
     fun okOpensTheSelectedGame() {
         var opened: GameId? = null
         show(onOpen = { opened = it })
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals(GameId.SUDOKU, opened) }
+        hub.pressOk()
+        hub.runOnIdle { assertEquals(GameId.SUDOKU, opened) }
     }
 
     @Test
     fun callStartsANewGameForTheSelectedRow() {
         var started: GameId? = null
         show(onNewGame = { started = it })
-        composeRule.onRoot().performKeyInput { pressKey(Key.Call) }
-        composeRule.runOnIdle { assertEquals(GameId.SUDOKU, started) }
+        hub.pressNewGame()
+        hub.runOnIdle { assertEquals(GameId.SUDOKU, started) }
     }
 
     @Test
@@ -110,18 +100,16 @@ class HubScreenTest {
         var stats: GameId? = null
         show(onSettings = { settings = true }, onStats = { stats = it })
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Multiply) }
-        composeRule.runOnIdle { assertTrue(settings) }
+        hub.pressSettings()
+        hub.runOnIdle { assertTrue(settings) }
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Pound) }
-        composeRule.runOnIdle { assertEquals(GameId.SUDOKU, stats) }
+        hub.pressStats()
+        hub.runOnIdle { assertEquals(GameId.SUDOKU, stats) }
     }
 
     @Test
     fun rendersBothGames() {
         show(include2048 = true)
-        composeRule.onNodeWithText("Sudoku").assertExists()
-        composeRule.onNodeWithText("2048").assertExists()
-        composeRule.onNodeWithText("4×4 · slide to merge").assertExists()
+        hub.assertBothGameRegistrationsExist()
     }
 }
