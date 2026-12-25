@@ -1,15 +1,15 @@
 package com.crowleysimon.games.ui.screens.stats
 
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.lifecycle.viewModelScope
 import com.crowleysimon.games.sudoku.data.Stats
 import com.crowleysimon.games.sudoku.data.StatsRepository
 import com.crowleysimon.games.sudoku.data.StatsSerializer
+import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.testing.MainDispatcherRule
+import com.crowleysimon.games.testing.robots.ScreenTestHarness
+import com.crowleysimon.games.testing.robots.commonui.StatsRobot
 import java.io.File
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -31,7 +31,9 @@ class StatsScreenTest {
     val mainDispatcherRule = MainDispatcherRule(kotlinx.coroutines.test.UnconfinedTestDispatcher(scheduler))
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = ScreenTestHarness()
+
+    private val statsRobot = StatsRobot(composeRule)
 
     private val viewModels = mutableListOf<StatsViewModel>()
 
@@ -58,15 +60,8 @@ class StatsScreenTest {
             }
         }
         val vm = StatsViewModel(repository).also { viewModels += it }
-        composeRule.setContent { StatsScreen(viewModel = vm, onBack = {}) }
-        composeRule.waitForIdle()
+        statsRobot.show(vm, onBack = {})
         return vm
-    }
-
-    private fun awaitText(text: String) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-        }
     }
 
     @Test
@@ -83,18 +78,18 @@ class StatsScreenTest {
             ),
         )
 
-        awaitText("1 EASY · Best 1:23 · Completed 3")
-        composeRule.onNodeWithText("2 MEDIUM · Best 2:05 · Completed 2").assertExists()
-        composeRule.onNodeWithText("3 HARD · Best 10:00 · Completed 1").assertExists()
-        composeRule.onNodeWithText("4 EXPERT · Best 1:01:01 · Completed 1").assertExists()
+        statsRobot.awaitRow(Difficulty.EASY, best = "1:23", completed = 3)
+        statsRobot.assertRowExists(Difficulty.MEDIUM, best = "2:05", completed = 2)
+        statsRobot.assertRowExists(Difficulty.HARD, best = "10:00", completed = 1)
+        statsRobot.assertRowExists(Difficulty.EXPERT, best = "1:01:01", completed = 1)
     }
 
     @Test
     fun showsEmptyStateWhenNoStats() {
         show()
 
-        awaitText("No completed puzzles yet")
-        composeRule.onNodeWithText("1 EASY · Best — · Completed 0").assertDoesNotExist()
+        statsRobot.awaitEmptyState()
+        statsRobot.assertRowAbsent(Difficulty.EASY, best = "—", completed = 0)
     }
 
     @Test
@@ -105,14 +100,14 @@ class StatsScreenTest {
                 error("not used by this read-only test")
         }
         val vm = StatsViewModel(StatsRepository(broken)).also { viewModels += it }
-        composeRule.setContent { StatsScreen(viewModel = vm, onBack = {}) }
+        statsRobot.render(vm, onBack = {})
         repeat(3) {
             scheduler.advanceTimeBy(200L)
             scheduler.runCurrent()
-            composeRule.waitForIdle()
+            statsRobot.waitForIdle()
         }
-        awaitText("Statistics unavailable")
-        composeRule.onNodeWithText("No completed puzzles yet").assertDoesNotExist()
+        statsRobot.awaitUnavailableState()
+        statsRobot.assertEmptyStateAbsent()
         org.junit.Assert.assertEquals(true, vm.readFailed.value)
     }
 }

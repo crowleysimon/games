@@ -1,13 +1,5 @@
 package com.crowleysimon.games.sudoku.ui.screens.home
 
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import com.crowleysimon.games.sudoku.data.GameRepository
@@ -16,6 +8,8 @@ import com.crowleysimon.games.sudoku.data.SavedGameSerializer
 import com.crowleysimon.games.sudoku.data.StatsRepository
 import com.crowleysimon.games.sudoku.data.StatsSerializer
 import com.crowleysimon.games.sudoku.game.Difficulty
+import com.crowleysimon.games.testing.robots.ScreenTestHarness
+import com.crowleysimon.games.testing.robots.sudoku.SudokuHomeScreenRobot
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,7 +31,9 @@ import org.robolectric.annotation.Config
 class SudokuHomeScreenTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = ScreenTestHarness()
+
+    private val home = SudokuHomeScreenRobot(composeRule)
 
     private fun newRepos(): Pair<GameRepository, StatsRepository> {
         val gFile = File.createTempFile("saved", ".json").apply { delete() }
@@ -65,14 +61,8 @@ class SudokuHomeScreenTest {
     fun rendersActionsAndEmptyState() {
         val (repo, _) = newRepos()
         val vm = SudokuHomeViewModel(repo)
-        composeRule.setContent {
-            SudokuHomeScreen(viewModel = vm, onNewGame = {}, onStats = {}, onSettings = {}, onContinue = {})
-        }
-        composeRule.waitForIdle()
-        composeRule.onAllNodesWithText("New game").assertCountEquals(2)
-        composeRule.onAllNodesWithText("Stats").assertCountEquals(2)
-        composeRule.onAllNodesWithText("Settings").assertCountEquals(2)
-        composeRule.onNodeWithText("No saved game").assertExists()
+        home.render(viewModel = vm)
+        home.assertActionsAndEmptyState()
     }
 
     @Test
@@ -80,13 +70,8 @@ class SudokuHomeScreenTest {
         val (repo, _) = newRepos()
         kotlinx.coroutines.runBlocking { repo.save(Difficulty.EASY, IntArray(81), IntArray(81), IntArray(81), 0L, 1000L, false) }
         val vm = SudokuHomeViewModel(repo)
-        composeRule.setContent {
-            SudokuHomeScreen(viewModel = vm, onNewGame = {}, onStats = {}, onSettings = {}, onContinue = {})
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("Continue").assertExists()
+        home.render(viewModel = vm)
+        home.awaitContinue()
     }
 
     @Test
@@ -94,11 +79,8 @@ class SudokuHomeScreenTest {
         val (repo, _) = newRepos()
         val vm = SudokuHomeViewModel(repo)
         var called = false
-        composeRule.setContent {
-            SudokuHomeScreen(viewModel = vm, onNewGame = { called = true }, onStats = {}, onSettings = {}, onContinue = {})
-        }
-        composeRule.waitForIdle()
-        composeRule.onRoot().performKeyInput { pressKey(Key.Call) }
-        composeRule.runOnIdle { assertTrue(called) }
+        home.render(viewModel = vm, onNewGame = { called = true })
+        home.startNewGameWithCallKey()
+        home.runOnIdle { assertTrue(called) }
     }
 }

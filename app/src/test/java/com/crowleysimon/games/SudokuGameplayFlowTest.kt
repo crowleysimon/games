@@ -1,10 +1,10 @@
 package com.crowleysimon.games
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.lifecycle.ViewModelProvider
 import com.crowleysimon.games.sudoku.game.Notes
 import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
+import com.crowleysimon.games.testing.robots.GamesAppRobot
+import com.crowleysimon.games.testing.robots.activity.GameplayRobot
 import com.crowleysimon.games.testing.FlowTestDriver
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -34,39 +34,25 @@ class SudokuGameplayFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = GamesAppRobot()
 
     private lateinit var driver: FlowTestDriver
+    private val board by lazy { GameplayRobot(robot) }
 
-    private fun gameViewModel(): GameViewModel =
-        ViewModelProvider(composeRule.activity, composeRule.activity.defaultViewModelProviderFactory)
-            .get(GameViewModel::class.java)
+    private fun gameViewModel(): GameViewModel = robot.viewModel()
 
     @Before
     fun setUp() {
         hiltRule.inject()
-        driver = FlowTestDriver(composeRule)
+        driver = robot.driver
     }
 
     /** Moves the board cursor from its current cell to [targetIndex] using D-pad keys. */
-    private fun moveCursorTo(targetIndex: Int) {
-        val vm = gameViewModel()
-        val cur = vm.state.value.selected
-        val dRow = (targetIndex / 9) - (cur / 9)
-        val dCol = (targetIndex % 9) - (cur % 9)
-        if (dRow > 0) repeat(dRow) { driver.press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        if (dRow < 0) repeat(-dRow) { driver.press(KeyEvent.KEYCODE_DPAD_UP) }
-        if (dCol > 0) repeat(dCol) { driver.press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        if (dCol < 0) repeat(-dCol) { driver.press(KeyEvent.KEYCODE_DPAD_LEFT) }
-        assertTrue(
-            "cursor reached cell $targetIndex",
-            driver.pumpUntil { vm.state.value.selected == targetIndex },
-        )
-    }
+    private fun moveCursorTo(targetIndex: Int) = board.moveCursorTo(targetIndex)
 
     @Test
     fun dpadNavigationMovesAndWrapsAcrossGridEdges() {
-        driver.startEasySudoku()
+        board.startEasyGame()
         val vm = gameViewModel()
 
         moveCursorTo(0)
@@ -89,7 +75,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun digitEntryOverwriteClearAndGivenCellProtection() {
-        driver.startEasySudoku()
+        board.startEasyGame()
         val vm = gameViewModel()
 
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
@@ -99,10 +85,10 @@ class SudokuGameplayFlowTest {
 
         // Initial selection is on the first empty cell; place 4, overwrite with 7, clear with 0.
         assertEquals(emptyIndex, vm.state.value.selected)
-        driver.press(KeyEvent.KEYCODE_4)
+        board.enterDigit(4)
         assertTrue("placed 4", driver.pumpUntil { vm.state.value.entries[emptyIndex] == 4 })
 
-        driver.press(KeyEvent.KEYCODE_7)
+        board.enterDigit(7)
         assertTrue("overwrote with 7", driver.pumpUntil { vm.state.value.entries[emptyIndex] == 7 })
 
         driver.press(KeyEvent.KEYCODE_0)
@@ -111,7 +97,7 @@ class SudokuGameplayFlowTest {
         // Navigate to a given cell: digits and 0 must not alter it.
         moveCursorTo(givenIndex)
         val givenValue = vm.state.value.puzzle[givenIndex]
-        driver.press(KeyEvent.KEYCODE_9)
+        board.enterDigit(9)
         driver.press(KeyEvent.KEYCODE_0)
         assertEquals("given puzzle digit unchanged", givenValue, vm.state.value.puzzle[givenIndex])
         assertEquals("given cell entry stays 0", 0, vm.state.value.entries[givenIndex])
@@ -119,7 +105,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun notesModeTogglesCandidatesAndAutoCleansPeersOnFinalPlacement() {
-        driver.startEasySudoku()
+        board.startEasyGame()
         val vm = gameViewModel()
 
         // Find two empty cells in the same row so auto-clean can be verified.
@@ -184,7 +170,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun callKeyFillsOneHintCellFromSolution() {
-        driver.startEasySudoku()
+        board.startEasyGame()
         val vm = gameViewModel()
         val selectedBefore = vm.state.value.selected
         assertEquals(0, vm.state.value.entries[selectedBefore])
@@ -201,7 +187,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun heldKeysCollapseToSingleActionForNotesHintAndDigit() {
-        driver.startEasySudoku()
+        board.startEasyGame()
         val vm = gameViewModel()
         val emptyIndex = vm.state.value.selected
 
@@ -225,7 +211,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun hardwareOkAndPoundToggleNotesWithoutChangingOtherKeyContracts() {
-        driver.startEasySudoku()
+        board.startEasyGame()
         val vm = gameViewModel()
         val selected = vm.state.value.selected
         assertFalse(vm.state.value.notesMode)

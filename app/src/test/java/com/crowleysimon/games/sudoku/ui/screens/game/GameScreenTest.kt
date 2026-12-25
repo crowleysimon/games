@@ -1,29 +1,16 @@
 package com.crowleysimon.games.sudoku.ui.screens.game
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
+import com.crowleysimon.games.testing.robots.ScreenTestHarness
+import com.crowleysimon.games.testing.robots.sudoku.DifficultyScreenRobot
+import com.crowleysimon.games.testing.robots.sudoku.GameScreenRobot
 import com.crowleysimon.games.sudoku.data.GameRepository
 import com.crowleysimon.games.sudoku.data.SavedGame
 import com.crowleysimon.games.sudoku.data.StatsRepository
 import com.crowleysimon.games.sudoku.data.Stats
 import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.settings.Settings
-import com.crowleysimon.games.sudoku.ui.screens.difficulty.DifficultyScreen
 import java.io.File
 import java.time.Clock
 import java.time.Instant
@@ -53,7 +40,10 @@ import org.robolectric.annotation.Config
 class GameScreenTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = ScreenTestHarness()
+
+    private val game = GameScreenRobot(composeRule)
+    private val difficulty = DifficultyScreenRobot(composeRule)
 
     private class FakeClock(var now: Long = 1000L) : Clock() {
         override fun getZone(): ZoneId = ZoneOffset.UTC
@@ -103,8 +93,8 @@ class GameScreenTest {
     @Test
     fun renders81Cells() {
         val vm = newVm()
-        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
-        composeRule.onAllNodesWithContentDescription("Cell").assertCountEquals(81)
+        game.render(vm)
+        game.assertCellCount(81)
     }
 
     @Test
@@ -112,20 +102,20 @@ class GameScreenTest {
         val vm = newVm()
         val initial = vm.state.value.selected
         val expected = (initial / 9) * 9 + (initial % 9 + 1) % 9
-        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.runOnIdle { assertEquals(expected, vm.state.value.selected) }
+        game.render(vm)
+        game.moveSelectionRight()
+        game.runOnIdle { assertEquals(expected, vm.state.value.selected) }
     }
 
     @Test
     fun touchSelectsNonOriginCell() {
         val vm = newVm()
-        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
+        game.render(vm)
         // Cell 40 (row 4, col 4) is deliberately not the origin: the old
         // absolute-as-delta handler would have moved the selection by (4, 4)
         // from cell 0 instead of selecting cell 40.
-        composeRule.onAllNodesWithContentDescription("Cell")[40].performClick()
-        composeRule.runOnIdle { assertEquals(40, vm.state.value.selected) }
+        game.selectCell(40)
+        game.runOnIdle { assertEquals(40, vm.state.value.selected) }
     }
 
     @Test
@@ -139,10 +129,10 @@ class GameScreenTest {
         vm.placeDigit(2)
         assertTrue((vm.state.value.notes[emptyIndex] and (1 shl 1)) != 0)
 
-        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
-        composeRule.onAllNodes(hasTestTag("candidate") and hasText("2"))[0].performClick()
+        game.render(vm)
+        game.toggleCandidate(2)
 
-        composeRule.runOnIdle {
+        game.runOnIdle {
             // The tap selected that cell and toggled its note off.
             assertEquals(emptyIndex, vm.state.value.selected)
             assertTrue((vm.state.value.notes[emptyIndex] and (1 shl 1)) == 0)
@@ -154,11 +144,10 @@ class GameScreenTest {
         val vm = newVm()
         val emptyIndex = vm.state.value.selected
         assertEquals(0, vm.state.value.puzzle[emptyIndex])
-        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
-        composeRule.onNodeWithText("1-9").assertExists()
-        composeRule.onNodeWithText("Fill").assertExists()
-        composeRule.onRoot().performKeyInput { pressKey(Key.One) }
-        composeRule.runOnIdle { assertEquals(1, vm.state.value.entries[emptyIndex]) }
+        game.render(vm)
+        game.assertDigitEntryControls()
+        game.placeOneWithKeyboard()
+        game.runOnIdle { assertEquals(1, vm.state.value.entries[emptyIndex]) }
     }
 
     @Test
@@ -167,59 +156,47 @@ class GameScreenTest {
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
         vm.selectCell(emptyIndex)
         vm.toggleNotesMode()
-        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.Two) }
-        composeRule.runOnIdle { assertTrue((vm.state.value.notes[emptyIndex] and (1 shl 1)) != 0) }
-        composeRule.waitForIdle()
-        assertTrue(composeRule.onAllNodesWithText("2").fetchSemanticsNodes().isNotEmpty())
+        game.render(vm)
+        game.chooseTwoAsNote()
+        game.runOnIdle { assertTrue((vm.state.value.notes[emptyIndex] and (1 shl 1)) != 0) }
+        game.assertCandidatePresent(2)
     }
 
     @Test
     fun showsTimerByDefault() {
         val vm = newVm()
-        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("0:00").assertExists()
+        game.renderSettled(vm)
+        game.assertTimerExists("0:00")
     }
 
     @Test
     fun hidesTimerWhenTheSettingIsOff() {
         val vm = newVm(Settings(showTimer = false))
-        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
-        composeRule.waitForIdle()
-        composeRule.onAllNodesWithText("0:00").assertCountEquals(0)
+        game.renderSettled(vm)
+        game.assertTimerMissing("0:00")
     }
 
     @Test
     fun leavingGameScreenPausesTimerAndReturningResumes() {
         val clock = FakeClock(1_000L)
         val vm = newVm(clock = clock)
-        var showGame by mutableStateOf(true)
-        composeRule.setContent {
-            if (showGame) {
-                GameScreen(viewModel = vm, onMore = {}, onComplete = {})
-            }
-            // else: stand-in for Home after Back removes the board.
-        }
+        game.renderGameRemovalLifecycle(vm)
         // Start playing from 1 s; after composition, four more seconds have passed.
-        composeRule.waitForIdle()
         clock.set(5_000L)
-        composeRule.runOnIdle { assertFalse(vm.state.value.paused) }
+        game.runOnIdle { assertFalse(vm.state.value.paused) }
 
         // Back to Home: GameScreen leaves composition, which must pause the
         // activity-scoped timer even though the activity stays STARTED.
-        showGame = false
-        composeRule.waitForIdle()
-        composeRule.runOnIdle {
+        game.removeGameFromComposition()
+        game.runOnIdle {
             assertTrue(vm.state.value.paused)
             assertEquals(4_000L, vm.state.value.elapsedMs)
         }
 
         // Spend 10 s away from the board, then re-open it.
         clock.set(15_000L)
-        showGame = true
-        composeRule.waitForIdle()
-        composeRule.runOnIdle {
+        game.restoreGameToComposition()
+        game.runOnIdle {
             assertFalse(vm.state.value.paused)
             // The away time is not counted: the timer resumes at 4 s.
             assertEquals(4_000L, vm.state.value.elapsedMs)
@@ -227,37 +204,33 @@ class GameScreenTest {
 
         // One more second of play then leave again: elapsed is 5 s, not 14 s.
         clock.set(16_000L)
-        showGame = false
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertEquals(5_000L, vm.state.value.elapsedMs) }
+        game.removeGameFromComposition()
+        game.runOnIdle { assertEquals(5_000L, vm.state.value.elapsedMs) }
     }
 
     @Test
     fun difficultyPickStartsNewGame() {
         val vm = newVm() // starts Difficulty.EASY
         assertEquals(Difficulty.EASY, vm.state.value.difficulty)
-        composeRule.setContent {
-            DifficultyScreen(gameViewModel = vm, onStart = {})
-        }
+        difficulty.renderForNewGame(vm)
         // Rows are numbered 1..4; HARD is the third row.
-        composeRule.onRoot().performKeyInput { pressKey(Key.Three) }
-        composeRule.runOnIdle { assertEquals(Difficulty.HARD, vm.state.value.difficulty) }
+        difficulty.chooseHardByNumber()
+        difficulty.runOnIdle { assertEquals(Difficulty.HARD, vm.state.value.difficulty) }
     }
 
     @Test
     fun okKeyTogglesNotesMode() {
         val vm = newVm()
-        composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertFalse(vm.state.value.notesMode) }
+        game.renderSettled(vm)
+        game.runOnIdle { assertFalse(vm.state.value.notesMode) }
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertTrue(vm.state.value.notesMode) }
+        game.toggleNotesModeWithDpadCenter()
+        game.runOnIdle { assertTrue(vm.state.value.notesMode) }
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Enter) }
-        composeRule.runOnIdle { assertTrue(vm.state.value.notesMode) }
+        game.confirmWithEnter()
+        game.runOnIdle { assertTrue(vm.state.value.notesMode) }
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Pound) }
-        composeRule.runOnIdle { assertFalse(vm.state.value.notesMode) }
+        game.toggleNotesModeWithPound()
+        game.runOnIdle { assertFalse(vm.state.value.notesMode) }
     }
 }

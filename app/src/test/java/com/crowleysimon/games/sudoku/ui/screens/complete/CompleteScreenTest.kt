@@ -1,14 +1,8 @@
 package com.crowleysimon.games.sudoku.ui.screens.complete
 
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.games.sudoku.game.Difficulty
+import com.crowleysimon.games.testing.robots.ScreenTestHarness
+import com.crowleysimon.games.testing.robots.sudoku.CompleteScreenRobot
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,56 +15,47 @@ import org.robolectric.annotation.Config
 class CompleteScreenTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = ScreenTestHarness()
+
+    private val complete = CompleteScreenRobot(composeRule)
 
     @Test
     fun rendersDifficultyTimeAndNewBest() {
-        composeRule.setContent {
-            CompleteScreen(
-                elapsedMs = 83_000L,
-                difficulty = Difficulty.EASY,
-                isNewBest = true,
-                onDone = {},
-            )
-        }
-        composeRule.waitForIdle()
+        complete.render(
+            elapsedMs = 83_000L,
+            difficulty = Difficulty.EASY,
+            isNewBest = true,
+            onDone = {},
+        )
 
-        composeRule.onNodeWithText("EASY").assertExists()
-        composeRule.onNodeWithText("Time: 1:23").assertExists()
-        composeRule.onNodeWithText("New best!").assertExists()
+        complete.assertResult(difficulty = "EASY", elapsedTime = "1:23")
+        complete.assertNewBestExists()
     }
 
     @Test
     fun hidesNewBestWhenNotABest() {
-        composeRule.setContent {
-            CompleteScreen(
-                elapsedMs = 600_000L,
-                difficulty = Difficulty.HARD,
-                isNewBest = false,
-                onDone = {},
-            )
-        }
-        composeRule.waitForIdle()
+        complete.render(
+            elapsedMs = 600_000L,
+            difficulty = Difficulty.HARD,
+            isNewBest = false,
+            onDone = {},
+        )
 
-        composeRule.onNodeWithText("HARD").assertExists()
-        composeRule.onNodeWithText("Time: 10:00").assertExists()
-        composeRule.onAllNodesWithText("New best!").assertCountEquals(0)
+        complete.assertResult(difficulty = "HARD", elapsedTime = "10:00")
+        complete.assertNewBestMissing()
     }
 
     @Test
     fun okNavigatesHome() {
         var done = false
-        composeRule.setContent {
-            CompleteScreen(
-                elapsedMs = 1_000L,
-                difficulty = Difficulty.MEDIUM,
-                isNewBest = false,
-                onDone = { done = true },
-            )
-        }
-        composeRule.waitForIdle()
+        complete.render(
+            elapsedMs = 1_000L,
+            difficulty = Difficulty.MEDIUM,
+            isNewBest = false,
+            onDone = { done = true },
+        )
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        complete.finishWithDpadCenter()
 
         assertTrue(done)
     }

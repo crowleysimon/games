@@ -1,24 +1,17 @@
 package com.crowleysimon.games.game2048.ui
 
-import androidx.compose.ui.input.key.Key
-import androidx.lifecycle.viewModelScope
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
+import androidx.lifecycle.viewModelScope
 import com.crowleysimon.games.game2048.data.Game2048Repository
 import com.crowleysimon.games.game2048.data.Saved2048
 import com.crowleysimon.games.game2048.data.Stats2048
 import com.crowleysimon.games.game2048.data.Stats2048Repository
 import com.crowleysimon.games.testing.MainDispatcherRule
+import com.crowleysimon.games.testing.robots.ScreenTestHarness
+import com.crowleysimon.games.testing.robots.game2048.Game2048Robot
 import kotlin.random.Random
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,8 +30,9 @@ class Game2048ScreenTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = ScreenTestHarness()
 
+    private val game = Game2048Robot(composeRule)
     private val viewModels = mutableListOf<Game2048ViewModel>()
 
     @After
@@ -64,13 +58,8 @@ class Game2048ScreenTest {
         val repo = Game2048Repository(MemoryStore<Saved2048?>(saved))
         val stats = Stats2048Repository(MemoryStore(Stats2048()))
         val vm = Game2048ViewModel(repo, stats, Random(5)).also { viewModels += it }
-        composeRule.setContent { Game2048Screen(viewModel = vm, startNew = startNew, onMore = onMore) }
-        composeRule.waitForIdle()
+        game.show(viewModel = vm, startNew = startNew, onMore = onMore)
         return vm
-    }
-
-    private fun awaitStarted(vm: Game2048ViewModel) {
-        composeRule.waitUntil(timeoutMillis = 5_000) { vm.state.value.started }
     }
 
     private val locked = listOf(
@@ -90,20 +79,17 @@ class Game2048ScreenTest {
     @Test
     fun rendersTheBoardAndScores() {
         show()
-        composeRule.onAllNodesWithText("2048").fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
-        composeRule.onNodeWithText("Score").assertExists()
-        composeRule.onNodeWithText("Best").assertExists()
-        composeRule.onAllNodesWithTag("tile").assertCountEquals(16)
+        game.assertBoardAndScoresShown()
     }
 
     @Test
     fun rightSlidesTheTile() {
         val vm = show(saved = Saved2048(cells = List(16) { if (it == 0) 2 else 0 }))
-        awaitStarted(vm)
+        game.awaitStarted(vm)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        game.slideRight()
 
-        composeRule.runOnIdle {
+        game.runOnIdle {
             assertEquals(2, vm.state.value.cells[3])
             assertEquals(0, vm.state.value.cells[0])
         }
@@ -112,12 +98,12 @@ class Game2048ScreenTest {
     @Test
     fun poundUndoesTheLastMove() {
         val vm = show(saved = Saved2048(cells = List(16) { if (it == 0) 2 else 0 }))
-        awaitStarted(vm)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        game.awaitStarted(vm)
+        game.slideRight()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Pound) }
+        game.undo()
 
-        composeRule.runOnIdle {
+        game.runOnIdle {
             assertEquals(2, vm.state.value.cells[0])
             assertEquals(0, vm.state.value.cells[3])
         }
@@ -126,52 +112,51 @@ class Game2048ScreenTest {
     @Test
     fun callConfirmsWhenAGameIsLive() {
         val vm = show(saved = Saved2048(cells = List(16) { if (it == 0) 2 else 0 }))
-        awaitStarted(vm)
+        game.awaitStarted(vm)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Call) }
+        game.requestNewGame()
 
-        composeRule.onNodeWithText("New game?").assertExists()
+        game.assertNewGameConfirmationShown()
     }
 
     @Test
     fun callStartsImmediatelyWhenNothingHasBeenPlayed() {
         show()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Call) }
+        game.requestNewGame()
 
-        composeRule.onAllNodesWithText("New game?").assertCountEquals(0)
+        game.assertNewGameConfirmationAbsent()
     }
 
     @Test
     fun gameOverShowsAndOkStartsFresh() {
         val vm = show(saved = Saved2048(cells = locked, score = 50))
-        composeRule.waitUntil(timeoutMillis = 5_000) { vm.state.value.gameOver }
+        game.awaitGameOver(vm)
 
-        composeRule.onNodeWithText("Game over").assertExists()
-        composeRule.onNodeWithText("Score: 50").assertExists()
+        game.assertGameOverShown(score = 50)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        game.pressOk()
 
-        composeRule.runOnIdle { assertFalse(vm.state.value.gameOver) }
+        game.runOnIdle { assertFalse(vm.state.value.gameOver) }
     }
 
     @Test
     fun winBannerDismissesWithOk() {
         val vm = show(saved = Saved2048(cells = nearWin, score = 100))
-        awaitStarted(vm)
+        game.awaitStarted(vm)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { vm.state.value.showWin }
+        game.slideLeft()
+        game.awaitWin(vm)
 
-        composeRule.onNodeWithText("You made 2048! Press OK to keep going.").assertExists()
+        game.assertWinBannerShown()
         // This board both wins and locks: the win must be shown first.
-        composeRule.runOnIdle { assertTrue(vm.state.value.gameOver) }
-        composeRule.onNodeWithText("Game over").assertDoesNotExist()
+        game.runOnIdle { assertTrue(vm.state.value.gameOver) }
+        game.assertGameOverHidden()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        game.pressOk()
 
-        composeRule.runOnIdle { assertFalse(vm.state.value.showWin) }
-        composeRule.onNodeWithText("Game over").assertExists()
+        game.runOnIdle { assertFalse(vm.state.value.showWin) }
+        game.assertGameOverTitleShown()
     }
 
     @Test
@@ -179,8 +164,8 @@ class Game2048ScreenTest {
         var more = false
         show(onMore = { more = true })
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Multiply) }
+        game.openMore()
 
-        composeRule.runOnIdle { assertTrue(more) }
+        game.runOnIdle { assertTrue(more) }
     }
 }

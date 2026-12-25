@@ -1,17 +1,8 @@
 package com.crowleysimon.games.sudoku.ui.screens.game
 
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.crowleysimon.games.ui.theme.GamesTheme
+import com.crowleysimon.games.testing.robots.ScreenTestHarness
+import com.crowleysimon.games.testing.robots.sudoku.GameGridRobot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,35 +23,28 @@ import org.robolectric.annotation.GraphicsMode
 class GameGridLayoutTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = ScreenTestHarness()
+
+    private val grid = GameGridRobot(composeRule)
 
     @Test
     fun cellsTileWithoutOverlappingWhenWidthDoesNotDivideByNine() {
-        composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(2.75f)) {
-                GamesTheme(darkTheme = false) {
-                    GameGrid(
-                        puzzle = IntArray(81),
-                        entries = IntArray(81),
-                        notes = Array(81) { 0 },
-                        selected = -1,
-                        modifier = Modifier.size(270.dp).testTag("grid"),
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        grid.render(
+            puzzle = IntArray(81),
+            entries = IntArray(81),
+            notes = Array(81) { 0 },
+            selected = -1,
+            gridSize = 270.dp,
+            density = 2.75f,
+        )
 
-        val bounds = composeRule.onAllNodes(
-            hasContentDescription("Cell"),
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes().map { it.boundsInRoot }
+        val bounds = grid.cellBounds()
 
         assertEquals(81, bounds.size)
-        val grid = composeRule.onNodeWithTag("grid").getUnclippedBoundsInRoot()
+        val gridBounds = grid.gridBounds()
         assertTrue(
             "grid should render at a non-zero size",
-            grid.right > grid.left && grid.bottom > grid.top,
+            gridBounds.right > gridBounds.left && gridBounds.bottom > gridBounds.top,
         )
         for (row in 0 until 8) {
             val rowHeight = bounds[row * 9].height

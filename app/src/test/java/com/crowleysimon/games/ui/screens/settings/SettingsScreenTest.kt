@@ -1,14 +1,5 @@
 package com.crowleysimon.games.ui.screens.settings
 
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -16,9 +7,13 @@ import androidx.lifecycle.viewModelScope
 import com.crowleysimon.family.ui.components.FamilyHintBarStyle
 import com.crowleysimon.family.ui.prefs.FamilyPreferences
 import com.crowleysimon.family.ui.prefs.FamilyThemeMode
+import com.crowleysimon.games.settings.HintBarStyle
 import com.crowleysimon.games.settings.SettingsStore
 import com.crowleysimon.games.settings.ThemeMode
+import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.testing.MainDispatcherRule
+import com.crowleysimon.games.testing.robots.ScreenTestHarness
+import com.crowleysimon.games.testing.robots.commonui.SettingsRobot
 import java.io.File
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -38,7 +33,9 @@ class SettingsScreenTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = ScreenTestHarness()
+
+    private val settings = SettingsRobot(composeRule)
 
     private val viewModels = mutableListOf<SettingsViewModel>()
 
@@ -57,35 +54,25 @@ class SettingsScreenTest {
 
     private fun show(store: SettingsStore = newStore()): SettingsViewModel {
         val vm = SettingsViewModel(store).also { viewModels += it }
-        composeRule.setContent { SettingsScreen(viewModel = vm, onBack = {}) }
-        composeRule.waitForIdle()
+        settings.show(vm, onBack = {})
         return vm
-    }
-
-    private fun awaitText(text: String) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-        }
     }
 
     @Test
     fun rendersTheSettingsRows() {
         show()
-        composeRule.onNodeWithText("1 Hint bar: Default").assertExists()
-        composeRule.onNodeWithText("2 Default difficulty: MEDIUM").assertExists()
-        composeRule.onNodeWithText("3 Show timer: On").assertExists()
-        composeRule.onNodeWithText("4 Theme: System").assertExists()
+        settings.assertDefaultRowsExist()
     }
 
     @Test
     fun rightCyclesTheThemeMode() {
         show()
 
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        awaitText("4 Theme: System")
+        settings.moveDown(times = 3)
+        settings.awaitTheme(ThemeMode.SYSTEM)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        awaitText("4 Theme: Light")
+        settings.adjustRight()
+        settings.awaitTheme(ThemeMode.LIGHT)
     }
 
     @Test
@@ -94,65 +81,65 @@ class SettingsScreenTest {
         runBlocking { store.setThemeMode(ThemeMode.DARK) }
         show(store)
 
-        composeRule.onAllNodesWithText("5 Follow family").assertCountEquals(0)
+        settings.assertFollowFamilyRowAbsent()
     }
 
     @Test
     fun rightCyclesTheHintBarStyleAndLeftWalksItBack() {
         show()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        awaitText("1 Hint bar: Compact")
+        settings.adjustRight()
+        settings.awaitHintBarStyle(HintBarStyle.COMPACT)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        awaitText("1 Hint bar: Off")
+        settings.adjustRight()
+        settings.awaitHintBarStyle(HintBarStyle.OFF)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        awaitText("1 Hint bar: Compact")
+        settings.adjustLeft()
+        settings.awaitHintBarStyle(HintBarStyle.COMPACT)
     }
 
     @Test
     fun leftTurnsTheShowTimerRowOff() {
         show()
 
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        awaitText("3 Show timer: On")
+        settings.moveDown(times = 2)
+        settings.awaitShowTimer(shown = true)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        awaitText("3 Show timer: Off")
+        settings.adjustLeft()
+        settings.awaitShowTimer(shown = false)
     }
 
     @Test
     fun okAdvancesTheDefaultDifficulty() {
         show()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        awaitText("2 Default difficulty: MEDIUM")
+        settings.moveDown()
+        settings.awaitDefaultDifficulty(Difficulty.MEDIUM)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitText("2 Default difficulty: HARD")
+        settings.confirm()
+        settings.awaitDefaultDifficulty(Difficulty.HARD)
     }
 
     @Test
     fun okTogglesTheShowTimerRow() {
         show()
 
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        awaitText("3 Show timer: On")
+        settings.moveDown(times = 2)
+        settings.awaitShowTimer(shown = true)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitText("3 Show timer: Off")
+        settings.confirm()
+        settings.awaitShowTimer(shown = false)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitText("3 Show timer: On")
+        settings.confirm()
+        settings.awaitShowTimer(shown = true)
     }
 
     @Test
     fun tappingHintBarRowCyclesStyle() {
         show()
 
-        composeRule.onNodeWithText("1 Hint bar: Default").performClick()
-        awaitText("1 Hint bar: Compact")
+        settings.clickDefaultHintBarRow()
+        settings.awaitHintBarStyle(HintBarStyle.COMPACT)
     }
 
     @Test
@@ -165,12 +152,12 @@ class SettingsScreenTest {
         runBlocking { store.setThemeMode(ThemeMode.LIGHT) }
         show(store)
 
-        awaitText("5 Follow family")
-        composeRule.onNodeWithText("Adjust").assertExists()
+        settings.awaitFollowFamilyRow()
+        settings.assertAdjustHintExists()
 
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.waitForIdle()
+        settings.moveDown(times = 4)
+        settings.waitForIdle()
 
-        composeRule.onAllNodesWithText("Adjust").assertCountEquals(0)
+        settings.assertAdjustHintAbsent()
     }
 }
