@@ -1,5 +1,11 @@
 package com.crowleysimon.games.sudoku.ui.screens.more
 
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.datastore.core.DataStore
 import com.crowleysimon.games.sudoku.data.GameRepository
 import androidx.lifecycle.viewModelScope
@@ -8,13 +14,10 @@ import com.crowleysimon.games.sudoku.data.Stats
 import com.crowleysimon.games.sudoku.data.StatsRepository
 import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.sudoku.game.Generator
+import com.crowleysimon.games.sudoku.ui.screens.difficulty.DifficultyScreen
 import com.crowleysimon.games.sudoku.ui.screens.game.GameLoadStatus
 import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
 import com.crowleysimon.games.testing.MainDispatcherRule
-import com.crowleysimon.games.testing.robots.ScreenTestHarness
-import com.crowleysimon.games.testing.robots.sudoku.DifficultyScreenRobot
-import com.crowleysimon.games.testing.robots.sudoku.MoreScreenRobot
-import com.crowleysimon.games.testing.robots.sudoku.SelectedRowsRobot
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -40,11 +43,7 @@ class MoreScreenSmokeTest {
     val mainDispatcherRule = MainDispatcherRule(UnconfinedTestDispatcher())
 
     @get:Rule
-    val composeRule = ScreenTestHarness()
-
-    private val more = MoreScreenRobot(composeRule)
-    private val difficulty = DifficultyScreenRobot(composeRule)
-    private val selectedRows = SelectedRowsRobot(composeRule)
+    val composeRule = createComposeRule()
 
     private val createdVms = mutableListOf<GameViewModel>()
 
@@ -81,22 +80,29 @@ class MoreScreenSmokeTest {
     @Test
     fun rendersRows() {
         val vm = newVm()
-        more.render(vm)
-        more.assertInitialRows()
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Undo", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("1 Erase cell").assertExists()
+        composeRule.onNodeWithText("2 Restart").assertExists()
+        composeRule.onNodeWithText("3 New game").assertExists()
+        composeRule.onNodeWithText("4 Settings").assertExists()
     }
 
     @Test
     fun hidesUndoWhenUndoStackEmpty() {
         val vm = newVm()
-        more.render(vm)
-        more.assertUndoMissing()
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Undo", substring = true).assertDoesNotExist()
 
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
-        more.runOnIdle {
+        composeRule.runOnIdle {
             vm.selectCell(emptyIndex)
             vm.placeDigit(5)
         }
-        more.awaitUndoAvailable()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 Undo").assertExists()
     }
 
     @Test
@@ -105,9 +111,10 @@ class MoreScreenSmokeTest {
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
         vm.selectCell(emptyIndex)
         vm.placeDigit(5)
-        more.render(vm)
-        more.undo()
-        more.runOnIdle { assertEquals(0, vm.state.value.entries[emptyIndex]) }
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 Undo").performClick()
+        composeRule.runOnIdle { assertEquals(0, vm.state.value.entries[emptyIndex]) }
     }
 
     @Test
@@ -116,8 +123,9 @@ class MoreScreenSmokeTest {
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
         vm.selectCell(emptyIndex)
         vm.placeDigit(5)
-        more.renderUsingViewModelAlias(vm)
-        more.assertUndoAvailable()
+        composeRule.setContent { MoreScreen(viewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 Undo").assertExists()
     }
 
     @Test
@@ -127,9 +135,10 @@ class MoreScreenSmokeTest {
         vm.selectCell(emptyIndex)
         vm.placeDigit(5)
         var backCalls = 0
-        more.render(vm, onBack = { backCalls++ })
-        more.undo()
-        more.runOnIdle {
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = { backCalls++ }) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 Undo").performClick()
+        composeRule.runOnIdle {
             assertEquals(0, vm.state.value.entries[emptyIndex])
             assertEquals(1, backCalls)
         }
@@ -142,9 +151,10 @@ class MoreScreenSmokeTest {
         vm.selectCell(emptyIndex)
         vm.placeDigit(5)
         var backCalls = 0
-        more.render(vm, onBack = { backCalls++ })
-        more.eraseCell()
-        more.runOnIdle {
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = { backCalls++ }) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2 Erase cell").performClick()
+        composeRule.runOnIdle {
             assertEquals(0, vm.state.value.entries[emptyIndex])
             assertEquals(1, backCalls)
         }
@@ -157,10 +167,12 @@ class MoreScreenSmokeTest {
         vm.selectCell(emptyIndex)
         vm.placeDigit(5)
         var backCalls = 0
-        more.render(vm, onBack = { backCalls++ })
-        more.requestRestartWithUndoAvailable()
-        more.confirmRestart()
-        more.runOnIdle {
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = { backCalls++ }) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("3 Restart").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("confirm-action").performClick()
+        composeRule.runOnIdle {
             assertEquals(0, vm.state.value.entries[emptyIndex])
             assertEquals(1, backCalls)
         }
@@ -169,25 +181,31 @@ class MoreScreenSmokeTest {
     @Test
     fun suppressesRowSelectionWhileRestartDialogOpen() {
         val vm = newVm()
-        more.render(vm)
-        selectedRows.assertSelectedRowCount(1)
+        composeRule.setContent { MoreScreen(gameViewModel = vm, onNewGame = {}, onSettings = {}, onBack = {}) }
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(1)
 
-        more.requestRestartFromInitialRows()
-        selectedRows.assertSelectedRowCount(0)
+        composeRule.onNodeWithText("2 Restart").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(0)
 
-        more.cancelRestart()
-        selectedRows.assertSelectedRowCount(1)
+        composeRule.onNodeWithTag("confirm-cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test
     fun difficultyScreenSuppressesRowSelectionWhileConfirmDialogOpen() {
-        difficulty.renderWithSavedGame()
-        selectedRows.assertSelectedRowCount(1)
+        composeRule.setContent { DifficultyScreen(hasSavedGame = true, onStart = {}) }
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(1)
 
-        difficulty.chooseEasy()
-        selectedRows.assertSelectedRowCount(0)
+        composeRule.onNodeWithText("EASY").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(0)
 
-        difficulty.cancelReplacement()
-        selectedRows.assertSelectedRowCount(1)
+        composeRule.onNodeWithTag("confirm-cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(1)
     }
 }

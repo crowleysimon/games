@@ -8,7 +8,7 @@ import com.crowleysimon.games.sudoku.data.StatsRepository
 import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
 import com.crowleysimon.games.testing.robots.GamesAppRobot
-import com.crowleysimon.games.testing.robots.activity.GameplayRobot
+import com.crowleysimon.games.testing.robots.activity.SudokuGameRobot
 import com.crowleysimon.games.testing.FlowTestDriver
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -49,7 +49,7 @@ class SettingsAndStatsFlowTest {
     lateinit var statsRepository: StatsRepository
 
     private lateinit var driver: FlowTestDriver
-    private val board by lazy { GameplayRobot(robot) }
+    private val board by lazy { SudokuGameRobot(robot) }
 
 
     private fun gameViewModel(): GameViewModel = robot.viewModel()
@@ -156,7 +156,7 @@ class SettingsAndStatsFlowTest {
         // Return to Hub and start an Easy Sudoku game.
         driver.pressBack()
         driver.awaitText(driver.str(R.string.game_sudoku_subtitle))
-        board.startEasyGame()
+        board.startEasy()
 
         // Timer text ("0:00") must not be rendered when showTimer is false.
         assertTrue(
@@ -191,7 +191,7 @@ class SettingsAndStatsFlowTest {
 
     @Test
     fun completingSudokuRecordsStatsAndDisplaysOnStatsScreen() {
-        board.startEasyGame()
+        board.startEasy()
         val vm = gameViewModel()
 
         // Solve the puzzle via the real hint engine.

@@ -12,7 +12,7 @@ import org.junit.runners.model.Statement
 
 /** Activity owner: same v2 rule and the existing timestamp-preserving FlowTestDriver. */
 class GamesAppRobot(
-    private val composeRule: MainComposeRule = createAndroidComposeRule<MainActivity>(),
+    internal val composeRule: MainComposeRule = createAndroidComposeRule<MainActivity>(),
     keyReleaseDelayMillis: Long = 10L,
 ) : TestRule {
     val driver = FlowTestDriver(composeRule, keyReleaseDelayMillis)

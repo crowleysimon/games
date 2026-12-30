@@ -9,8 +9,9 @@ import com.crowleysimon.games.testing.FlowTestDriver
 import com.crowleysimon.games.testing.robots.GamesAppRobot
 import com.crowleysimon.games.testing.robots.activity.Game2048ActivityRobot
 import com.crowleysimon.games.testing.robots.activity.GamesHubRobot
-import com.crowleysimon.games.testing.robots.activity.SudokuGameActivityRobot
-import com.crowleysimon.games.testing.robots.activity.SudokuMenuRobot
+import com.crowleysimon.games.testing.robots.activity.SudokuDifficultyActivityRobot
+import com.crowleysimon.games.testing.robots.activity.SudokuGameRobot
+import com.crowleysimon.games.testing.robots.activity.SudokuHomeActivityRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -64,8 +65,9 @@ class GameFlowTest {
 
     private lateinit var driver: FlowTestDriver
     private lateinit var hub: GamesHubRobot
-    private lateinit var sudokuMenu: SudokuMenuRobot
-    private lateinit var sudokuGame: SudokuGameActivityRobot
+    private lateinit var sudokuHome: SudokuHomeActivityRobot
+    private lateinit var sudokuDifficulty: SudokuDifficultyActivityRobot
+    private lateinit var sudokuGame: SudokuGameRobot
     private lateinit var game2048: Game2048ActivityRobot
 
     @Before
@@ -73,9 +75,17 @@ class GameFlowTest {
         hiltRule.inject()
         driver = robot.driver
         hub = GamesHubRobot(robot)
-        sudokuMenu = SudokuMenuRobot(robot)
-        sudokuGame = SudokuGameActivityRobot(robot)
+        sudokuHome = SudokuHomeActivityRobot(robot)
+        sudokuDifficulty = SudokuDifficultyActivityRobot(robot)
+        sudokuGame = SudokuGameRobot(robot)
         game2048 = Game2048ActivityRobot(robot)
+    }
+
+    private fun startEasySudokuWithCenter() {
+        hub.openSudoku()
+        sudokuHome.openNewGame()
+        sudokuDifficulty.awaitAllDifficulties()
+        sudokuDifficulty.confirmSelected()
     }
 
     /**
@@ -101,7 +111,7 @@ class GameFlowTest {
 
     @Test
     fun launchHubShowsSudokuAndItsActions() {
-        sudokuMenu.openMenu()
+        hub.openSudoku()
         assertTrue("Stats is offered", driver.present(driver.str(R.string.home_action_stats)))
         assertTrue("Settings is offered", driver.present(driver.str(R.string.home_action_settings)))
         assertEquals(1, driver.textCount(driver.str(R.string.title_sudoku)))
@@ -109,7 +119,7 @@ class GameFlowTest {
 
     @Test
     fun newGameFlow() {
-        sudokuMenu.startEasyWithCenter()
+        startEasySudokuWithCenter()
 
         val (emptyIndex, digit) = placeCorrectDigitInTheFirstEmptyCell()
 
@@ -124,7 +134,7 @@ class GameFlowTest {
 
     @Test
     fun saveResumeFlow() {
-        sudokuMenu.startEasyWithCenter()
+        startEasySudokuWithCenter()
         val (emptyIndex, digit) = placeCorrectDigitInTheFirstEmptyCell()
 
         // The debounced autosave runs on Dispatchers.IO; wait for disk.
@@ -170,7 +180,7 @@ class GameFlowTest {
 
     @Test
     fun completionReturnsToTheHubAndClearsTheMarker() {
-        sudokuMenu.startEasyWithCenter()
+        startEasySudokuWithCenter()
 
         // Solve through the real view model via the hint engine: one correct
         // cell per call, no test-only board injection.
@@ -275,7 +285,7 @@ class GameFlowTest {
 
     @Test
     fun backNavigates() {
-        sudokuMenu.startEasyWithCenter()
+        startEasySudokuWithCenter()
 
         driver.press(KeyEvent.KEYCODE_BACK)
 
@@ -291,17 +301,15 @@ class GameFlowTest {
     fun difficultyScreenPreselectsConfiguredDefaultDifficulty() {
         runBlocking { settingsStore.setDefaultDifficulty(Difficulty.HARD) }
 
-        sudokuMenu.openMenu()
-        driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        driver.awaitText(driver.str(R.string.title_difficulty))
+        hub.openSudoku()
+        sudokuHome.openNewGame()
         assertTrue(
             "configured default difficulty loaded",
             driver.pumpUntil { sudokuGame.viewModel().settings.value.defaultDifficulty == Difficulty.HARD },
         )
         driver.pump()
 
-        driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTrue("the game grid is up", driver.pumpUntil { driver.cellCount() == 81 })
+        sudokuDifficulty.confirmSelected()
         assertEquals(Difficulty.HARD, sudokuGame.viewModel().state.value.difficulty)
     }
 }

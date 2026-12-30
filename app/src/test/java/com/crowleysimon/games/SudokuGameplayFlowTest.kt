@@ -4,7 +4,7 @@ import android.view.KeyEvent
 import com.crowleysimon.games.sudoku.game.Notes
 import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
 import com.crowleysimon.games.testing.robots.GamesAppRobot
-import com.crowleysimon.games.testing.robots.activity.GameplayRobot
+import com.crowleysimon.games.testing.robots.activity.SudokuGameRobot
 import com.crowleysimon.games.testing.FlowTestDriver
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -37,7 +37,7 @@ class SudokuGameplayFlowTest {
     val robot = GamesAppRobot()
 
     private lateinit var driver: FlowTestDriver
-    private val board by lazy { GameplayRobot(robot) }
+    private val board by lazy { SudokuGameRobot(robot) }
 
     private fun gameViewModel(): GameViewModel = robot.viewModel()
 
@@ -52,7 +52,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun dpadNavigationMovesAndWrapsAcrossGridEdges() {
-        board.startEasyGame()
+        board.startEasy()
         val vm = gameViewModel()
 
         moveCursorTo(0)
@@ -75,7 +75,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun digitEntryOverwriteClearAndGivenCellProtection() {
-        board.startEasyGame()
+        board.startEasy()
         val vm = gameViewModel()
 
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
@@ -105,7 +105,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun notesModeTogglesCandidatesAndAutoCleansPeersOnFinalPlacement() {
-        board.startEasyGame()
+        board.startEasy()
         val vm = gameViewModel()
 
         // Find two empty cells in the same row so auto-clean can be verified.
@@ -170,7 +170,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun callKeyFillsOneHintCellFromSolution() {
-        board.startEasyGame()
+        board.startEasy()
         val vm = gameViewModel()
         val selectedBefore = vm.state.value.selected
         assertEquals(0, vm.state.value.entries[selectedBefore])
@@ -187,7 +187,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun heldKeysCollapseToSingleActionForNotesHintAndDigit() {
-        board.startEasyGame()
+        board.startEasy()
         val vm = gameViewModel()
         val emptyIndex = vm.state.value.selected
 
@@ -211,7 +211,7 @@ class SudokuGameplayFlowTest {
 
     @Test
     fun hardwareOkAndPoundToggleNotesWithoutChangingOtherKeyContracts() {
-        board.startEasyGame()
+        board.startEasy()
         val vm = gameViewModel()
         val selected = vm.state.value.selected
         assertFalse(vm.state.value.notesMode)

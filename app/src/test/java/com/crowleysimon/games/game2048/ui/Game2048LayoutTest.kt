@@ -1,16 +1,24 @@
 package com.crowleysimon.games.game2048.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
 import com.crowleysimon.games.game2048.data.Game2048Repository
 import com.crowleysimon.games.game2048.data.Saved2048
 import com.crowleysimon.games.game2048.data.Stats2048
 import com.crowleysimon.games.game2048.data.Stats2048Repository
 import com.crowleysimon.games.testing.MainDispatcherRule
-import com.crowleysimon.games.testing.robots.ScreenTestHarness
-import com.crowleysimon.games.testing.robots.game2048.Game2048LayoutRobot
 import kotlin.random.Random
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,9 +33,7 @@ class Game2048LayoutTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = ScreenTestHarness()
-
-    private val game = Game2048LayoutRobot(composeRule)
+    val composeRule = createComposeRule()
 
     private class MemoryStore<T>(initial: T) : DataStore<T> {
         private val state = MutableStateFlow(initial)
@@ -45,8 +51,14 @@ class Game2048LayoutTest {
             Stats2048Repository(MemoryStore(Stats2048())),
             Random(5),
         )
-        game.show(viewModel = vm)
+        composeRule.setContent { Game2048Screen(viewModel = vm) }
+        composeRule.waitForIdle()
         return vm
+    }
+
+    private fun assertSquareBoard() {
+        val bounds = composeRule.onNodeWithTag("board").getUnclippedBoundsInRoot()
+        assertEquals((bounds.right - bounds.left).value, (bounds.bottom - bounds.top).value, 1.5f)
     }
 
     @Test
@@ -62,10 +74,11 @@ class Game2048LayoutTest {
                 score = 50,
             ),
         )
-        game.awaitGameOver(vm)
+        composeRule.waitUntil(timeoutMillis = 5_000) { vm.state.value.gameOver }
 
-        game.assertSquareBoard()
-        game.assertGameOverDisplayed(score = 50)
+        assertSquareBoard()
+        composeRule.onNodeWithText("Game over").assertIsDisplayed()
+        composeRule.onNodeWithText("Score: 50").assertIsDisplayed()
     }
 
     @Test
@@ -81,12 +94,12 @@ class Game2048LayoutTest {
                 score = 100,
             ),
         )
-        game.awaitStarted(vm)
+        composeRule.waitUntil(timeoutMillis = 5_000) { vm.state.value.started }
 
-        game.slideLeft()
-        game.awaitWin(vm)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { vm.state.value.showWin }
 
-        game.assertSquareBoard()
-        game.assertWinBannerDisplayed()
+        assertSquareBoard()
+        composeRule.onNodeWithText("You made 2048! Press OK to keep going.").assertIsDisplayed()
     }
 }

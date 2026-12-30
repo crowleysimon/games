@@ -1,11 +1,11 @@
 package com.crowleysimon.games.game2048.ui
 
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.datastore.core.DataStore
 import com.crowleysimon.games.game2048.data.Stats2048
 import com.crowleysimon.games.game2048.data.Stats2048Repository
 import com.crowleysimon.games.testing.MainDispatcherRule
-import com.crowleysimon.games.testing.robots.ScreenTestHarness
-import com.crowleysimon.games.testing.robots.game2048.Stats2048Robot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
@@ -21,9 +21,7 @@ class Stats2048ScreenTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = ScreenTestHarness()
-
-    private val statsScreen = Stats2048Robot(composeRule)
+    val composeRule = createComposeRule()
 
     private class MemoryStore(initial: Stats2048) : DataStore<Stats2048> {
         private val state = MutableStateFlow(initial)
@@ -37,21 +35,24 @@ class Stats2048ScreenTest {
 
     private fun show(stats: Stats2048) {
         val vm = Stats2048ViewModel(Stats2048Repository(MemoryStore(stats)))
-        statsScreen.show(viewModel = vm)
+        composeRule.setContent { Stats2048Screen(viewModel = vm) }
+        composeRule.waitForIdle()
     }
 
     @Test
     fun rendersTheFourRecords() {
-        val stats = Stats2048(bestScore = 1234, gamesPlayed = 5, wins = 1, bestTile = 2048)
-        show(stats)
+        show(Stats2048(bestScore = 1234, gamesPlayed = 5, wins = 1, bestTile = 2048))
 
-        statsScreen.assertRecordsShown(stats)
+        composeRule.onNodeWithText("1 Best score · 1234").assertExists()
+        composeRule.onNodeWithText("2 Games played · 5").assertExists()
+        composeRule.onNodeWithText("3 Wins · 1").assertExists()
+        composeRule.onNodeWithText("4 Best tile · 2048").assertExists()
     }
 
     @Test
     fun emptyStateWhenNothingWasPlayed() {
         show(Stats2048())
 
-        statsScreen.assertEmptyStateShown()
+        composeRule.onNodeWithText("No games played yet").assertExists()
     }
 }

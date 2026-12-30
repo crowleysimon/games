@@ -43,24 +43,24 @@ class SudokuMoreActivityRobot(app: GamesAppRobot) : ActivityScreenRobot(app) {
     }
 
     fun cancelRestart() {
-        clickDialogText(driver.str(R.string.common_cancel))
+        clickText(driver.str(R.string.common_cancel))
         driver.awaitGone(driver.str(R.string.more_restart_title))
     }
 
     fun reopenRestartWithClick() {
-        clickActivityText(driver.str(R.string.more_action_restart), substring = true)
+        clickText(driver.str(R.string.more_action_restart), substring = true)
         awaitRestartConfirmation()
     }
 
     fun confirmRestart() {
-        clickDialogText(driver.str(R.string.more_restart_confirm))
+        clickText(driver.str(R.string.more_restart_confirm))
     }
 
     fun openSettingsWithoutMoves() {
         // Erase (0), Restart (1), New game (2), Settings (3).
         repeat(3) { driver.press(KeyEvent.KEYCODE_DPAD_DOWN) }
         driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        driver.awaitText("Default difficulty:", substring = true)
+        driver.awaitText(driver.str(R.string.title_settings))
     }
 
     fun awaitRestartAction() {

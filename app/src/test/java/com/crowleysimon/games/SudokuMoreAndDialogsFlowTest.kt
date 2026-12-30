@@ -6,7 +6,7 @@ import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
 import com.crowleysimon.games.testing.FlowTestDriver
 import com.crowleysimon.games.testing.robots.GamesAppRobot
 import com.crowleysimon.games.testing.robots.activity.SudokuDifficultyActivityRobot
-import com.crowleysimon.games.testing.robots.activity.SudokuGameActivityRobot
+import com.crowleysimon.games.testing.robots.activity.SudokuGameRobot
 import com.crowleysimon.games.testing.robots.activity.SudokuHomeActivityRobot
 import com.crowleysimon.games.testing.robots.activity.SudokuMoreActivityRobot
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -44,7 +44,7 @@ class SudokuMoreAndDialogsFlowTest {
     lateinit var gameRepository: GameRepository
 
     private lateinit var driver: FlowTestDriver
-    private lateinit var game: SudokuGameActivityRobot
+    private lateinit var game: SudokuGameRobot
     private lateinit var more: SudokuMoreActivityRobot
     private lateinit var home: SudokuHomeActivityRobot
     private lateinit var difficulty: SudokuDifficultyActivityRobot
@@ -53,7 +53,7 @@ class SudokuMoreAndDialogsFlowTest {
     fun setUp() {
         hiltRule.inject()
         driver = robot.driver
-        game = SudokuGameActivityRobot(robot)
+        game = SudokuGameRobot(robot)
         more = SudokuMoreActivityRobot(robot)
         home = SudokuHomeActivityRobot(robot)
         difficulty = SudokuDifficultyActivityRobot(robot)

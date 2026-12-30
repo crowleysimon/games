@@ -3,6 +3,7 @@ package com.crowleysimon.games.testing.robots.activity
 import android.view.KeyEvent
 import com.crowleysimon.games.R
 import com.crowleysimon.games.testing.robots.GamesAppRobot
+import org.junit.Assert.assertTrue
 
 /** Numeric catalog selection, remembered game selection, Settings, and Stats on the Hub. */
 class GamesHubRobot(app: GamesAppRobot) : ActivityScreenRobot(app) {
@@ -31,6 +32,13 @@ class GamesHubRobot(app: GamesAppRobot) : ActivityScreenRobot(app) {
         driver.press(KeyEvent.KEYCODE_2)
     }
 
+    fun openSudoku() {
+        awaitReady()
+        assertTrue("the hub lists Sudoku", driver.present(driver.str(R.string.game_sudoku_title)))
+        driver.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        driver.awaitText(driver.str(R.string.home_action_new_game))
+    }
+
     fun selectNextGame() {
         driver.press(KeyEvent.KEYCODE_DPAD_DOWN)
     }
@@ -53,7 +61,7 @@ class GamesHubRobot(app: GamesAppRobot) : ActivityScreenRobot(app) {
     }
 
     fun cancel2048NewGame() {
-        clickDialogText(driver.str(R.string.common_cancel))
+        clickText(driver.str(R.string.common_cancel))
     }
 
     fun hasInProgressMarker(): Boolean = driver.present(driver.str(R.string.hub_in_progress))

@@ -6,7 +6,7 @@ import com.crowleysimon.games.testing.robots.GamesAppRobot
 /** More2048's New game row and its destructive confirmation dialog. */
 class More2048ActivityRobot(app: GamesAppRobot) : ActivityScreenRobot(app) {
     fun requestNewGame() {
-        clickActivityText(driver.str(R.string.home_action_new_game), substring = true)
+        clickText(driver.str(R.string.home_action_new_game), substring = true)
     }
 
     fun awaitNewGameConfirmation() {
