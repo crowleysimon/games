@@ -1,21 +1,15 @@
 package com.crowleysimon.games
 
-import android.os.Looper
-import android.os.SystemClock
-import android.view.KeyEvent
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.lifecycle.ViewModelProvider
-import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.games.game2048.data.Game2048Repository
-import com.crowleysimon.games.game2048.ui.Game2048ViewModel
 import com.crowleysimon.games.sudoku.data.GameRepository
+import com.crowleysimon.games.testing.FlowTestDriver
+import com.crowleysimon.games.testing.robots.GamesAppRobot
+import com.crowleysimon.games.testing.robots.activity.Game2048ActivityRobot
+import com.crowleysimon.games.testing.robots.activity.GamesHubRobot
+import com.crowleysimon.games.testing.robots.activity.More2048ActivityRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -26,7 +20,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -42,7 +35,7 @@ class GamesHubAnd2048FlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = GamesAppRobot()
 
     @Inject
     lateinit var gameRepository: GameRepository
@@ -50,119 +43,92 @@ class GamesHubAnd2048FlowTest {
     @Inject
     lateinit var game2048Repository: Game2048Repository
 
-    private val activity get() = composeRule.activity
-
-    private fun str(id: Int): String =
-        ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
+    private lateinit var driver: FlowTestDriver
+    private lateinit var hub: GamesHubRobot
+    private lateinit var game2048: Game2048ActivityRobot
+    private lateinit var more2048: More2048ActivityRobot
 
     @Before
     fun setUp() {
         hiltRule.inject()
+        driver = robot.driver
+        hub = GamesHubRobot(robot)
+        game2048 = Game2048ActivityRobot(robot)
+        more2048 = More2048ActivityRobot(robot)
     }
-
-    private fun pump(millis: Long = 50) {
-        shadowOf(Looper.getMainLooper()).idleFor(millis, TimeUnit.MILLISECONDS)
-        composeRule.mainClock.advanceTimeBy(millis)
-        composeRule.waitForIdle()
-    }
-
-    private fun pumpUntil(timeoutMillis: Long = 5_000, condition: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            pump()
-            Thread.sleep(5)
-        }
-        return condition()
-    }
-
-    private fun present(text: String, substring: Boolean = false): Boolean =
-        composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
-
-    private fun awaitText(text: String, substring: Boolean = false) {
-        assertTrue("expected \"$text\" on screen", pumpUntil { present(text, substring) })
-    }
-
-    private fun press(keyCode: Int) {
-        val now = SystemClock.uptimeMillis()
-        composeRule.runOnUiThread {
-            activity.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
-            activity.dispatchKeyEvent(KeyEvent(now, now + 10, KeyEvent.ACTION_UP, keyCode, 0))
-        }
-        pump()
-    }
-
-    private fun game2048ViewModel(): Game2048ViewModel =
-        ViewModelProvider(activity)[Game2048ViewModel::class.java]
 
     private fun make2048MoveAndAwaitSave() {
-        assertTrue("2048 is ready", pumpUntil { game2048ViewModel().state.value.ready })
-        for (key in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP)) {
-            press(key)
-            if (pumpUntil(timeoutMillis = 1_500) { runBlocking { game2048Repository.saved.first() } != null }) return
+        assertTrue("2048 is ready", driver.pumpUntil { game2048.viewModel().state.value.ready })
+        val slides = listOf(
+            game2048::slideLeft,
+            game2048::slideDown,
+            game2048::slideRight,
+            game2048::slideUp,
+        )
+        for (slide in slides) {
+            slide()
+            if (driver.pumpUntil(timeoutMillis = 1_500) {
+                    runBlocking { game2048Repository.saved.first() } != null
+                }
+            ) {
+                return
+            }
         }
         assertTrue("2048 saved board persisted", runBlocking { game2048Repository.saved.first() } != null)
     }
 
     @Test
     fun hubOpens2048SlidesTilesOpensMoreAndConfirmsNewGame() {
-        awaitText(str(R.string.title_hub))
-        press(KeyEvent.KEYCODE_2)
-        awaitText(str(R.string.title_2048))
+        hub.awaitReady()
+        hub.open2048()
+        game2048.awaitBoard()
 
         make2048MoveAndAwaitSave()
 
         // * opens More2048 menu.
-        press(KeyEvent.KEYCODE_STAR)
-        awaitText(str(R.string.title_more))
+        game2048.openMore()
 
         // New game shows ConfirmDialog with Cancel before wiping.
-        composeRule.onNodeWithText(str(R.string.home_action_new_game), substring = true).performClick()
-        pump()
-        awaitText(str(R.string.game_2048_new_game_title))
-        awaitText(str(R.string.common_cancel))
+        more2048.requestNewGame()
+        more2048.awaitNewGameConfirmation()
     }
 
     @Test
     fun hubCallOnInProgress2048RequiresConfirmationBeforeWiping() {
-        awaitText(str(R.string.title_hub))
+        hub.awaitReady()
         // Start and make a move in 2048 so it is in progress on disk.
-        press(KeyEvent.KEYCODE_2)
-        awaitText(str(R.string.title_2048))
+        hub.open2048()
+        game2048.awaitBoard()
         make2048MoveAndAwaitSave()
 
         // Return to Hub (which keeps selection on 2048), wait for "In progress", and press Call -> ConfirmDialog.
-        press(KeyEvent.KEYCODE_BACK)
-        awaitText(str(R.string.title_hub))
-        assertTrue("2048 marked in progress", pumpUntil { present(str(R.string.hub_in_progress)) })
-        press(KeyEvent.KEYCODE_CALL)
-        awaitText(str(R.string.game_2048_new_game_title))
+        game2048.hardwareBackToHub()
+        assertTrue("2048 marked in progress", driver.pumpUntil { hub.hasInProgressMarker() })
+        hub.requestNewGameForSelectedGame()
+        hub.await2048NewGameConfirmation()
 
         // Cancel preserves the saved board and stays on Hub.
-        composeRule.onNodeWithText(str(R.string.common_cancel)).performClick()
-        pump()
+        hub.cancel2048NewGame()
         assertNotNull(runBlocking { game2048Repository.saved.first() })
-        awaitText(str(R.string.title_hub))
+        hub.awaitReady()
     }
 
     @Test
     fun hubStarOpensSettingsAndPoundOpensStatsForBothGames() {
-        awaitText(str(R.string.title_hub))
+        hub.awaitReady()
 
         // * opens Settings
-        press(KeyEvent.KEYCODE_STAR)
-        awaitText(str(R.string.title_settings))
-        press(KeyEvent.KEYCODE_BACK)
-        awaitText(str(R.string.title_hub))
+        hub.openSettings()
+        hub.hardwareBackToHub()
 
         // # on row 1 (Sudoku) opens Sudoku Stats
-        press(KeyEvent.KEYCODE_POUND)
-        awaitText(str(R.string.title_stats))
-        press(KeyEvent.KEYCODE_BACK)
-        awaitText(str(R.string.title_hub))
+        hub.openSelectedGameStats()
+        hub.awaitSudokuStats()
+        hub.hardwareBackToHub()
 
         // Down to row 2 (2048) and # opens 2048 Stats
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        press(KeyEvent.KEYCODE_POUND)
-        awaitText(str(R.string.title_2048_stats))
+        hub.selectNextGame()
+        hub.openSelectedGameStats()
+        hub.await2048Stats()
     }
 }

@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,6 +29,7 @@ typealias MainComposeRule = AndroidComposeTestRule<ActivityScenarioRule<MainActi
  */
 class FlowTestDriver(
     private val composeRule: MainComposeRule,
+    private val keyReleaseDelayMillis: Long = 10L,
 ) {
     val activity: MainActivity get() = composeRule.activity
 
@@ -56,6 +60,14 @@ class FlowTestDriver(
     fun present(text: String, substring: Boolean = false): Boolean =
         composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
 
+    fun textCount(text: String, substring: Boolean = false): Int =
+        composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().size
+
+    fun digitInsideCell(digit: String): Boolean = composeRule.onAllNodes(
+        hasText(digit) and hasAnyAncestor(hasTestTag("cell")),
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().isNotEmpty()
+
     fun awaitText(text: String, substring: Boolean = false, timeoutMillis: Long = 5_000) {
         assertTrue(
             "expected \"$text\" (substring=$substring) on screen",
@@ -82,7 +94,7 @@ class FlowTestDriver(
                 KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0),
             )
             activity.dispatchKeyEvent(
-                KeyEvent(downTime, downTime + 10, KeyEvent.ACTION_UP, keyCode, 0),
+                KeyEvent(downTime, downTime + keyReleaseDelayMillis, KeyEvent.ACTION_UP, keyCode, 0),
             )
         }
         pump()
