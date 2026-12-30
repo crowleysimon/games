@@ -25,9 +25,9 @@ import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.family.ui.components.ConfirmDialog
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
-import com.crowleysimon.family.ui.components.Keycap
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.input.shortcutNumberFor
 import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
 
 @Composable
@@ -72,28 +72,24 @@ fun DifficultyScreen(
                 onConfirm = { confirm(it) },
                 numberedItems = difficulties.size.coerceAtMost(9),
             ) { difficulty, focused ->
+                val label = stringResource(difficulty.labelRes)
                 FocusableRow(
                     focused = focused && pendingDifficulty == null,
+                    shortcutNumber = shortcutNumberFor(difficulty.ordinal),
                     onClick = { confirm(difficulty) },
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Keycap(label = "${difficulty.ordinal + 1}")
-                        Text(
-                            text = stringResource(difficulty.labelRes),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
 
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 
     val pending = pendingDifficulty

@@ -54,8 +54,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.crowleysimon.family.ui.components.ConfirmDialog
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.games.R
@@ -264,50 +264,42 @@ fun TowerDefenceScreen(
             )
         }
 
-        HintBar(
-            hints = buildList {
-                if (state.board.gameOver) {
-                    add(
-                        Hint(
-                            stringResource(R.string.complete_hint_key_ok),
-                            stringResource(R.string.game_2048_new_game_confirm),
-                        ) { viewModel.newGame() },
-                    )
-                } else {
-                    val okLabel = when {
-                        focusedTower != null -> stringResource(R.string.td_hint_upgrade)
-                        !cursorOnPath -> stringResource(R.string.td_hint_build)
-                        state.board.phase == WavePhase.PREP -> stringResource(R.string.td_hint_wave)
-                        state.running -> stringResource(R.string.snake_hint_pause)
-                        else -> stringResource(R.string.td_hint_resume)
-                    }
-                    add(
-                        Hint(stringResource(R.string.complete_hint_key_ok), okLabel) {
-                            viewModel.activateCursor()
-                        },
-                    )
-                    val poundLabel = when {
-                        state.board.phase == WavePhase.PREP -> stringResource(R.string.td_hint_wave)
-                        !state.running -> stringResource(R.string.td_hint_resume)
-                        state.fastForward -> stringResource(R.string.td_speed_1x)
-                        else -> stringResource(R.string.td_speed_2x)
-                    }
-                    add(
-                        Hint(stringResource(R.string.game_hint_key_pound), poundLabel) {
-                            viewModel.sendWaveOrToggleSpeed()
-                        },
-                    )
+        SoftkeyBar(
+            left = if (state.board.gameOver) {
+                Softkey(
+                    stringResource(R.string.complete_hint_key_ok),
+                    stringResource(R.string.game_2048_new_game_confirm),
+                ) { viewModel.newGame() }
+            } else {
+                val okLabel = when {
+                    focusedTower != null -> stringResource(R.string.td_hint_upgrade)
+                    !cursorOnPath -> stringResource(R.string.td_hint_build)
+                    state.board.phase == WavePhase.PREP -> stringResource(R.string.td_hint_wave)
+                    state.running -> stringResource(R.string.snake_hint_pause)
+                    else -> stringResource(R.string.td_hint_resume)
                 }
-                add(
-                    Hint(
-                        stringResource(R.string.game_hint_key_star),
-                        stringResource(R.string.game_hint_label_more),
-                    ) {
-                        viewModel.pause()
-                        onMore()
-                    },
-                )
+                Softkey(stringResource(R.string.complete_hint_key_ok), okLabel) {
+                    viewModel.activateCursor()
+                }
             },
+            center = Softkey(
+                stringResource(R.string.game_hint_key_star),
+                stringResource(R.string.game_hint_label_more),
+            ) {
+                viewModel.pause()
+                onMore()
+            },
+            right = if (!state.board.gameOver) {
+                val poundLabel = when {
+                    state.board.phase == WavePhase.PREP -> stringResource(R.string.td_hint_wave)
+                    !state.running -> stringResource(R.string.td_hint_resume)
+                    state.fastForward -> stringResource(R.string.td_speed_1x)
+                    else -> stringResource(R.string.td_speed_2x)
+                }
+                Softkey(stringResource(R.string.game_hint_key_pound), poundLabel) {
+                    viewModel.sendWaveOrToggleSpeed()
+                }
+            } else null,
         )
     }
 

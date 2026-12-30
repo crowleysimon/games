@@ -29,8 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.crowleysimon.games.R
 import com.crowleysimon.games.sudoku.game.Difficulty
 import com.crowleysimon.games.sudoku.game.TimerFormat
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 
 /**
@@ -118,13 +118,11 @@ fun CompleteScreen(
             }
         }
 
-        HintBar(
-            hints = listOf(
-                Hint(
-                    stringResource(R.string.complete_hint_key_ok),
-                    stringResource(R.string.complete_hint_label_games),
-                ) { onDone() },
-            ),
+        SoftkeyBar(
+            center = Softkey(
+                stringResource(R.string.complete_hint_key_ok),
+                stringResource(R.string.complete_hint_label_games),
+            ) { onDone() },
         )
     }
 }

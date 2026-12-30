@@ -44,8 +44,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.crowleysimon.family.ui.components.ConfirmDialog
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.games.R
@@ -191,22 +191,20 @@ fun SnakeScreen(
             )
         }
 
-        HintBar(
-            hints = buildList {
-                if (state.board.gameOver) {
-                    add(Hint(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
-                        viewModel.newGame()
-                    })
-                } else {
-                    val label = if (state.running) stringResource(R.string.snake_hint_pause) else stringResource(R.string.snake_hint_resume)
-                    add(Hint(stringResource(R.string.complete_hint_key_ok), label) {
-                        viewModel.togglePause()
-                    })
+        SoftkeyBar(
+            left = if (state.board.gameOver) {
+                Softkey(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
+                    viewModel.newGame()
                 }
-                add(Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) {
-                    viewModel.pause()
-                    onMore()
-                })
+            } else {
+                val label = if (state.running) stringResource(R.string.snake_hint_pause) else stringResource(R.string.snake_hint_resume)
+                Softkey(stringResource(R.string.complete_hint_key_ok), label) {
+                    viewModel.togglePause()
+                }
+            },
+            center = Softkey(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) {
+                viewModel.pause()
+                onMore()
             },
         )
     }

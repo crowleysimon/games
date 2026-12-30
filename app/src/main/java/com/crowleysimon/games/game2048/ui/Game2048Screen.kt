@@ -40,10 +40,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.family.ui.components.ConfirmDialog
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.isInitialPress
+import com.crowleysimon.family.ui.theme.FamilyTheme
 import com.crowleysimon.games.R
 import com.crowleysimon.games.game2048.engine.Direction
 import com.crowleysimon.games.game2048.engine.Game2048Rules
@@ -168,22 +169,20 @@ fun Game2048Screen(
             score = state.score,
         )
 
-        HintBar(
-            hints = buildList {
-                if (state.gameOver) {
-                    add(Hint(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
-                        viewModel.newGame()
-                    })
-                } else {
-                    add(Hint(stringResource(R.string.game_hint_key_call), stringResource(R.string.home_hint_new_game)) {
-                        if (state.started) confirmNewGame = true else viewModel.newGame()
-                    })
+        SoftkeyBar(
+            left = if (state.gameOver) {
+                Softkey(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
+                    viewModel.newGame()
                 }
-                add(Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() })
-                if (!state.gameOver && state.canUndo) {
-                    add(Hint(stringResource(R.string.game_hint_key_pound), stringResource(R.string.more_action_undo)) { viewModel.undo() })
+            } else {
+                Softkey(stringResource(R.string.game_hint_key_call), stringResource(R.string.home_hint_new_game)) {
+                    if (state.started) confirmNewGame = true else viewModel.newGame()
                 }
             },
+            center = Softkey(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() },
+            right = if (!state.gameOver && state.canUndo) {
+                Softkey(stringResource(R.string.game_hint_key_pound), stringResource(R.string.more_action_undo)) { viewModel.undo() }
+            } else null,
         )
     }
 
@@ -234,7 +233,11 @@ private fun ScoreCell(label: String, value: Int, modifier: Modifier = Modifier) 
 
 @Composable
 private fun Board(cells: List<Int>, muted: Boolean, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier
+            .background(FamilyTheme.colors.surfaceSubtle, RoundedCornerShape(10.dp))
+            .padding(4.dp),
+    ) {
         for (row in 0 until Game2048Rules.SIZE) {
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 for (column in 0 until Game2048Rules.SIZE) {
@@ -252,15 +255,23 @@ private fun Board(cells: List<Int>, muted: Boolean, modifier: Modifier = Modifie
 
 @Composable
 private fun Tile(value: Int, muted: Boolean, modifier: Modifier = Modifier) {
+    val colors = FamilyTheme.colors
     val background = when {
-        value == 0 -> MaterialTheme.colorScheme.surfaceContainerLow
-        value >= 2048 -> MaterialTheme.colorScheme.primary
-        value >= 128 -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        value == 0 -> colors.surfaceMuted
+        value == 2 -> if (colors.isDark) androidx.compose.ui.graphics.Color(0xFF232A36) else androidx.compose.ui.graphics.Color(0xFFEDE8DF)
+        value == 4 -> if (colors.isDark) androidx.compose.ui.graphics.Color(0xFF2C3442) else androidx.compose.ui.graphics.Color(0xFFE7DFCF)
+        value == 8 -> androidx.compose.ui.graphics.Color(0xFFD9844E)
+        value == 16 -> androidx.compose.ui.graphics.Color(0xFFD36B3B)
+        value == 32 -> androidx.compose.ui.graphics.Color(0xFFC95335)
+        value == 64 -> androidx.compose.ui.graphics.Color(0xFFBA3C2C)
+        value >= 2048 -> colors.accent
+        else -> androidx.compose.ui.graphics.Color(0xFFB89235)
     }
     val foreground = when {
-        value >= 2048 -> MaterialTheme.colorScheme.onPrimary
-        else -> MaterialTheme.colorScheme.onSurface
+        value == 0 -> colors.textSecondary
+        value <= 4 -> colors.textPrimary
+        value >= 2048 -> colors.onAccent
+        else -> androidx.compose.ui.graphics.Color.White
     }
     Box(
         modifier = modifier

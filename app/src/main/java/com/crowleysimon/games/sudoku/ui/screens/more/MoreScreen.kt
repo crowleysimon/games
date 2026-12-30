@@ -20,7 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.games.R
 import com.crowleysimon.family.ui.components.ConfirmDialog
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.games.ui.components.MoreAction
 import com.crowleysimon.games.ui.components.MoreActionList
@@ -118,7 +118,7 @@ fun MoreScreen(
             )
         }
 
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 
     if (showRestart) {

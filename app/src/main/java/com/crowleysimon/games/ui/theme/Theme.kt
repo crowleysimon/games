@@ -10,14 +10,14 @@ import com.crowleysimon.family.ui.theme.FamilyAccent
 import com.crowleysimon.family.ui.theme.FamilyTheme
 
 val SudokuAccent = FamilyAccent(
-    lightPrimary = Color(0xFF4958D6),
+    lightPrimary = Color(0xFF4552CF),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFDFE3FF),
-    lightOnPrimaryContainer = Color(0xFF131B5E),
-    darkPrimary = Color(0xFF93A7FF),
-    darkOnPrimary = Color(0xFF0D1547),
-    darkPrimaryContainer = Color(0xFF232D6B),
-    darkOnPrimaryContainer = Color(0xFFD1DAFF),
+    lightPrimaryContainer = Color(0xFFECEEFE),
+    lightOnPrimaryContainer = Color(0xFF121A5E),
+    darkPrimary = Color(0xFF8E9DFF),
+    darkOnPrimary = Color(0xFF090E29),
+    darkPrimaryContainer = Color(0xFF171D3A),
+    darkOnPrimaryContainer = Color(0xFFD5DCFF),
 )
 
 @Immutable

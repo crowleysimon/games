@@ -160,8 +160,9 @@ class GameScreenTest {
         val emptyIndex = vm.state.value.selected
         assertEquals(0, vm.state.value.puzzle[emptyIndex])
         composeRule.setContent { GameScreen(viewModel = vm, onMore = {}, onComplete = {}) }
-        composeRule.onNodeWithText("1-9").assertExists()
-        composeRule.onNodeWithText("Fill").assertExists()
+        composeRule.onNodeWithText("Hint").assertExists()
+        composeRule.onNodeWithText("More").assertExists()
+        composeRule.onNodeWithText("Notes").assertExists()
         composeRule.onRoot().performKeyInput { pressKey(Key.One) }
         composeRule.runOnIdle { assertEquals(1, vm.state.value.entries[emptyIndex]) }
     }

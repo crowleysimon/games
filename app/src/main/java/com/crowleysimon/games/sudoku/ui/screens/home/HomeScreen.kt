@@ -30,11 +30,11 @@ import androidx.compose.ui.unit.dp
 import com.crowleysimon.games.R
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
-import com.crowleysimon.family.ui.components.Keycap
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.isInitialPress
+import com.crowleysimon.family.ui.input.shortcutNumberFor
 
 private data class HomeAction(
     val number: Int,
@@ -127,31 +127,28 @@ fun SudokuHomeScreen(
                     onConfirm = { it.onClick() },
                     numberedItems = actions.size.coerceAtMost(9),
                 ) { item, focused ->
-                    FocusableRow(focused = focused, onClick = item.onClick) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Keycap(label = "${item.number}")
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                    val pos = item.number - 1
+                    FocusableRow(
+                        focused = focused,
+                        shortcutNumber = shortcutNumberFor(pos),
+                        onClick = item.onClick,
+                    ) {
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
         }
 
-        HintBar(
-            hints = listOf(
-                Hint(stringResource(R.string.game_hint_key_call), stringResource(R.string.home_hint_new_game)) { onNewGame() },
-                Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.home_hint_settings)) { onSettings() },
-                Hint(stringResource(R.string.game_hint_key_pound), stringResource(R.string.home_hint_stats)) { onStats() },
-            ),
+        SoftkeyBar(
+            left = Softkey(stringResource(R.string.game_hint_key_call), stringResource(R.string.home_hint_new_game)) { onNewGame() },
+            center = Softkey(stringResource(R.string.game_hint_key_star), stringResource(R.string.home_hint_settings)) { onSettings() },
+            right = Softkey(stringResource(R.string.game_hint_key_pound), stringResource(R.string.home_hint_stats)) { onStats() },
         )
     }
 }
