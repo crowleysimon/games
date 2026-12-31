@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.crowleysimon.family.ui.components.ConfirmDialog
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.games.R
 import com.crowleysimon.games.ui.components.MoreAction
@@ -57,7 +57,7 @@ fun MoreMemoryScreen(
                 selectionVisible = !confirmNewGame,
             )
         }
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 
     if (confirmNewGame) {

@@ -47,8 +47,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.crowleysimon.family.ui.components.ConfirmDialog
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.games.R
@@ -207,22 +207,22 @@ fun MinesweeperScreen(
             )
         }
 
-        HintBar(
-            hints = buildList {
-                if (state.board.gameOver) {
-                    add(Hint(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
-                        viewModel.newGame()
-                    })
-                } else {
-                    add(Hint(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.minesweeper_hint_reveal)) {
-                        viewModel.revealAtCursor()
-                    })
-                    add(Hint(stringResource(R.string.game_hint_key_pound), stringResource(R.string.minesweeper_hint_flag)) {
-                        viewModel.toggleFlagAtCursor()
-                    })
+        SoftkeyBar(
+            left = if (state.board.gameOver) {
+                Softkey(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
+                    viewModel.newGame()
                 }
-                add(Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() })
+            } else {
+                Softkey(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.minesweeper_hint_reveal)) {
+                    viewModel.revealAtCursor()
+                }
             },
+            center = Softkey(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() },
+            right = if (!state.board.gameOver) {
+                Softkey(stringResource(R.string.game_hint_key_pound), stringResource(R.string.minesweeper_hint_flag)) {
+                    viewModel.toggleFlagAtCursor()
+                }
+            } else null,
         )
     }
 

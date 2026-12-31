@@ -49,10 +49,11 @@ import com.crowleysimon.games.sudoku.game.NoteMask
 import com.crowleysimon.games.sudoku.game.Notes
 import com.crowleysimon.games.sudoku.game.SudokuRules
 import com.crowleysimon.games.sudoku.game.TimerFormat
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.numberShortcut
+import com.crowleysimon.family.ui.theme.FamilyTheme
 
 @Composable
 fun GameScreen(
@@ -202,19 +203,10 @@ fun GameScreen(
                 },
         )
 
-        HintBar(
-            hints = listOf(
-                Hint(stringResource(R.string.game_hint_key_digits), stringResource(R.string.game_hint_label_digits)) {
-                    val s = viewModel.state.value
-                    val current = s.entries.getOrElse(s.selected) { 0 }
-                    val next = (current % 9) + 1
-                    viewModel.placeDigit(next)
-                },
-                Hint(stringResource(R.string.game_hint_key_call), stringResource(R.string.game_hint_label_hint)) { viewModel.hint() },
-                Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() },
-                Hint(stringResource(R.string.game_hint_key_pound), stringResource(R.string.game_hint_label_notes)) { viewModel.toggleNotesMode() },
-                Hint(stringResource(R.string.game_hint_key_zero), stringResource(R.string.game_hint_label_clear)) { viewModel.clearCell() },
-            ),
+        SoftkeyBar(
+            left = Softkey(stringResource(R.string.game_hint_key_call), stringResource(R.string.game_hint_label_hint)) { viewModel.hint() },
+            center = Softkey(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() },
+            right = Softkey(stringResource(R.string.game_hint_key_pound), stringResource(R.string.game_hint_label_notes)) { viewModel.toggleNotesMode() },
         )
     }
 }
@@ -362,9 +354,21 @@ private fun SudokuCell(
     val noteMask = notes.getOrElse(index) { 0 }
     val cellDescription = stringResource(R.string.game_cell_content_description)
     val isSelected = index == selected
+    val selRow = selected / 9
+    val selCol = selected % 9
+    val selectedValue = if (puzzle.getOrElse(selected) { 0 } != 0) {
+        puzzle.getOrElse(selected) { 0 }
+    } else {
+        entries.getOrElse(selected) { 0 }
+    }
+    val isPeer = !isSelected && (row == selRow || col == selCol)
+    val isSameDigit = !isSelected && entry != 0 && entry == selectedValue
+    val colors = FamilyTheme.colors
     val bgColor = when {
         isSelected -> MaterialTheme.colorScheme.primaryContainer
         isConflict -> MaterialTheme.colorScheme.errorContainer
+        isSameDigit -> colors.accent.copy(alpha = 0.22f)
+        isPeer -> colors.focusFill
         else -> MaterialTheme.colorScheme.surface
     }
 
@@ -377,7 +381,12 @@ private fun SudokuCell(
             }
             .clickable { onClick() }
             .background(bgColor)
-            .drawCellBorders(row, col, MaterialTheme.colorScheme.outline),
+            .drawCellBorders(
+                row = row,
+                col = col,
+                thinColor = colors.divider,
+                thickColor = colors.textSecondary.copy(alpha = 0.65f),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (entry != 0) {
@@ -437,25 +446,41 @@ private fun SudokuCell(
     }
 }
 
-private fun Modifier.drawCellBorders(row: Int, col: Int, color: androidx.compose.ui.graphics.Color): Modifier = this.then(
+private fun Modifier.drawCellBorders(
+    row: Int,
+    col: Int,
+    thinColor: androidx.compose.ui.graphics.Color,
+    thickColor: androidx.compose.ui.graphics.Color,
+): Modifier = this.then(
     Modifier.drawBehind {
         val thin = 1.dp.toPx()
         val thick = 2.dp.toPx()
         val w = size.width
         val h = size.height
-        // right border
-        val rightStroke = if (col % 3 == 2 && col != 8) thick else thin
-        drawLine(color, start = Offset(w, 0f), end = Offset(w, h), strokeWidth = rightStroke)
+        // right border: cage boundaries (every third column, including the
+        // outer right edge) are heavier and higher contrast than cell dividers.
+        val rightIsCage = col % 3 == 2
+        drawLine(
+            color = if (rightIsCage) thickColor else thinColor,
+            start = Offset(w, 0f),
+            end = Offset(w, h),
+            strokeWidth = if (rightIsCage) thick else thin,
+        )
         // bottom border
-        val bottomStroke = if (row % 3 == 2 && row != 8) thick else thin
-        drawLine(color, start = Offset(0f, h), end = Offset(w, h), strokeWidth = bottomStroke)
+        val bottomIsCage = row % 3 == 2
+        drawLine(
+            color = if (bottomIsCage) thickColor else thinColor,
+            start = Offset(0f, h),
+            end = Offset(w, h),
+            strokeWidth = if (bottomIsCage) thick else thin,
+        )
         // left outer
         if (col == 0) {
-            drawLine(color, start = Offset(0f, 0f), end = Offset(0f, h), strokeWidth = thick)
+            drawLine(thickColor, start = Offset(0f, 0f), end = Offset(0f, h), strokeWidth = thick)
         }
         // top outer
         if (row == 0) {
-            drawLine(color, start = Offset(0f, 0f), end = Offset(w, 0f), strokeWidth = thick)
+            drawLine(thickColor, start = Offset(0f, 0f), end = Offset(w, 0f), strokeWidth = thick)
         }
     },
 )

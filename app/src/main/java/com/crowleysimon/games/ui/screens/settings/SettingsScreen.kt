@@ -25,8 +25,8 @@ import com.crowleysimon.games.settings.HintBarStyle
 import com.crowleysimon.games.settings.ThemeMode
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
@@ -164,16 +164,12 @@ fun SettingsScreen(
         }
 
         val focusedAdjust = numbered.getOrNull(selected.coerceIn(0, numbered.lastIndex))?.second?.adjust
-        HintBar(
-            hints = if (focusedAdjust != null) {
-                listOf(
-                    Hint(
-                        stringResource(R.string.settings_hint_key_adjust),
-                        stringResource(R.string.settings_hint_label_adjust),
-                    ) { focusedAdjust(1) },
-                )
-            } else {
-                emptyList()
+        SoftkeyBar(
+            center = focusedAdjust?.let { adjust ->
+                Softkey(
+                    stringResource(R.string.settings_hint_key_adjust),
+                    stringResource(R.string.settings_hint_label_adjust),
+                ) { adjust(1) }
             },
         )
     }

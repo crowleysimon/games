@@ -32,12 +32,12 @@ import com.crowleysimon.family.ui.components.ConfirmDialog
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
-import com.crowleysimon.family.ui.components.Keycap
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.isInitialPress
+import com.crowleysimon.family.ui.input.shortcutNumberFor
 import com.crowleysimon.games.R
 import com.crowleysimon.games.games.GameId
 
@@ -132,16 +132,14 @@ fun HubScreen(
             }
         }
 
-        HintBar(
-            hints = listOf(
-                Hint(stringResource(R.string.game_hint_key_call), stringResource(R.string.home_hint_new_game)) {
-                    selected?.let(requestNewGame)
-                },
-                Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.home_hint_settings)) { onSettings() },
-                Hint(stringResource(R.string.game_hint_key_pound), stringResource(R.string.home_hint_stats)) {
-                    selected?.let { onStats(it.id) }
-                },
-            ),
+        SoftkeyBar(
+            left = Softkey(stringResource(R.string.game_hint_key_call), stringResource(R.string.home_hint_new_game)) {
+                selected?.let(requestNewGame)
+            },
+            center = Softkey(stringResource(R.string.game_hint_key_star), stringResource(R.string.home_hint_settings)) { onSettings() },
+            right = Softkey(stringResource(R.string.game_hint_key_pound), stringResource(R.string.home_hint_stats)) {
+                selected?.let { onStats(it.id) }
+            },
         )
     }
 
@@ -168,16 +166,20 @@ private fun HubRow(
     focused: Boolean,
     onOpen: () -> Unit,
 ) {
-    FocusableRow(focused = focused, onClick = onOpen) {
+    val title = stringResource(item.titleRes)
+    FocusableRow(
+        focused = focused,
+        shortcutNumber = shortcutNumberFor(index),
+        onClick = onOpen,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Keycap(label = "${index + 1}")
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(item.titleRes),
+                    text = title,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

@@ -42,8 +42,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.family.ui.components.ConfirmDialog
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.games.R
@@ -174,22 +174,22 @@ fun MemoryScreen(
             )
         }
 
-        HintBar(
-            hints = buildList {
-                if (state.board.won) {
-                    add(Hint(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
-                        viewModel.newGame()
-                    })
-                } else {
-                    add(Hint(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.memory_hint_flip)) {
-                        viewModel.flipAtCursor()
-                    })
-                    add(Hint(stringResource(R.string.game_hint_key_call), stringResource(R.string.home_hint_new_game)) {
-                        if (state.started) confirmNewGame = true else viewModel.newGame()
-                    })
+        SoftkeyBar(
+            left = if (state.board.won) {
+                Softkey(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
+                    viewModel.newGame()
                 }
-                add(Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() })
+            } else {
+                Softkey(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.memory_hint_flip)) {
+                    viewModel.flipAtCursor()
+                }
             },
+            center = Softkey(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() },
+            right = if (!state.board.won) {
+                Softkey(stringResource(R.string.game_hint_key_call), stringResource(R.string.home_hint_new_game)) {
+                    if (state.started) confirmNewGame = true else viewModel.newGame()
+                }
+            } else null,
         )
     }
 

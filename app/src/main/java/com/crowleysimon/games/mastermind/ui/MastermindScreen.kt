@@ -40,8 +40,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.family.ui.components.ConfirmDialog
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.games.R
@@ -201,26 +201,22 @@ fun MastermindScreen(
             )
         }
 
-        HintBar(
-            hints = buildList {
-                if (state.gameOver) {
-                    add(Hint(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
-                        viewModel.newGame()
-                    })
-                } else if (state.canSubmit) {
-                    add(Hint(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.mastermind_hint_submit)) {
-                        viewModel.submitGuess()
-                    })
-                } else {
-                    add(Hint(stringResource(R.string.mastermind_hint_key_digits), stringResource(R.string.mastermind_hint_digit)))
+        SoftkeyBar(
+            left = when {
+                state.gameOver -> Softkey(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.game_2048_new_game_confirm)) {
+                    viewModel.newGame()
                 }
-                if (!state.gameOver && state.currentInput.isNotEmpty()) {
-                    add(Hint(stringResource(R.string.game_hint_key_zero), stringResource(R.string.game_hint_label_clear)) {
-                        viewModel.backspace()
-                    })
+                state.canSubmit -> Softkey(stringResource(R.string.complete_hint_key_ok), stringResource(R.string.mastermind_hint_submit)) {
+                    viewModel.submitGuess()
                 }
-                add(Hint(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() })
+                else -> Softkey(stringResource(R.string.mastermind_hint_key_digits), stringResource(R.string.mastermind_hint_digit))
             },
+            center = Softkey(stringResource(R.string.game_hint_key_star), stringResource(R.string.game_hint_label_more)) { onMore() },
+            right = if (!state.gameOver && state.currentInput.isNotEmpty()) {
+                Softkey(stringResource(R.string.game_hint_key_zero), stringResource(R.string.game_hint_label_clear)) {
+                    viewModel.backspace()
+                }
+            } else null,
         )
     }
 
