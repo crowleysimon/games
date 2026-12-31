@@ -7,30 +7,28 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.DataStoreFactory
 import com.crowleysimon.games.sudoku.data.GameRepository
+import androidx.lifecycle.viewModelScope
 import com.crowleysimon.games.sudoku.data.SavedGame
-import com.crowleysimon.games.sudoku.data.SavedGameSerializer
+import com.crowleysimon.games.sudoku.data.Stats
 import com.crowleysimon.games.sudoku.data.StatsRepository
-import com.crowleysimon.games.sudoku.data.StatsSerializer
 import com.crowleysimon.games.sudoku.game.Difficulty
+import com.crowleysimon.games.sudoku.game.Generator
 import com.crowleysimon.games.sudoku.ui.screens.difficulty.DifficultyScreen
+import com.crowleysimon.games.sudoku.ui.screens.game.GameLoadStatus
 import com.crowleysimon.games.sudoku.ui.screens.game.GameViewModel
-import java.io.File
+import com.crowleysimon.games.testing.MainDispatcherRule
 import java.time.Clock
 import java.time.Instant
-import java.time.ZoneId
 import java.time.ZoneOffset
-import androidx.lifecycle.viewModelScope
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +39,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 @OptIn(ExperimentalCoroutinesApi::class)
 class MoreScreenSmokeTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(UnconfinedTestDispatcher())
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -54,26 +55,25 @@ class MoreScreenSmokeTest {
         createdVms.clear()
     }
 
-    companion object {
-        @JvmStatic
-        @BeforeClass
-        fun setupMain() {
-            Dispatchers.setMain(StandardTestDispatcher(TestCoroutineScheduler()))
-        }
+    private class MemoryStore<T>(initial: T) : DataStore<T> {
+        private val value = MutableStateFlow(initial)
+        override val data = value
+        override suspend fun updateData(transform: suspend (T) -> T): T =
+            transform(value.value).also { value.value = it }
     }
 
     private fun newVm(): GameViewModel {
-        val gFile = File.createTempFile("saved", ".json").apply { delete() }
-        val sFile = File.createTempFile("stats", ".json").apply { delete() }
-        val gDs: DataStore<SavedGame?> = DataStoreFactory.create(serializer = SavedGameSerializer, produceFile = { gFile })
-        val sDs: DataStore<com.crowleysimon.games.sudoku.data.Stats> = DataStoreFactory.create(serializer = StatsSerializer, produceFile = { sFile })
-        val vm = GameViewModel(GameRepository(gDs), StatsRepository(sDs), object : Clock() {
-            override fun getZone(): ZoneId = ZoneOffset.UTC
-            override fun withZone(zone: ZoneId): Clock = this
-            override fun instant(): Instant = Instant.ofEpochMilli(1000L)
-        })
+        val generated = Generator.generate(Difficulty.EASY, Random(31))
+        val vm = GameViewModel(
+            GameRepository(MemoryStore<SavedGame?>(null)), StatsRepository(MemoryStore(Stats())),
+            Clock.fixed(Instant.ofEpochMilli(1000L), ZoneOffset.UTC),
+            monotonicClock = { 1000L }, workerDispatcher = Dispatchers.Main,
+            engine = { _, _ -> generated.first.copyOf() to generated.second.copyOf() },
+        )
         vm.startNew(Difficulty.EASY)
         createdVms += vm
+        assertEquals(GameLoadStatus.Ready, vm.state.value.loadStatus)
+        vm.onGameShown()
         return vm
     }
 

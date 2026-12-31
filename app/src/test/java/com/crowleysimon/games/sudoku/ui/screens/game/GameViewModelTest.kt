@@ -13,6 +13,7 @@ import com.crowleysimon.games.sudoku.data.Stats
 import com.crowleysimon.games.sudoku.data.StatsRepository
 import com.crowleysimon.games.sudoku.data.StatsSerializer
 import com.crowleysimon.games.sudoku.game.Difficulty
+import com.crowleysimon.games.sudoku.game.MonotonicClock
 import com.crowleysimon.games.sudoku.game.Generator
 import com.crowleysimon.games.settings.Settings
 import com.crowleysimon.games.settings.SettingsStore
@@ -57,19 +58,33 @@ class GameViewModelTest {
         fun set(ms: Long) { now = ms }
     }
 
-    private fun newRepos(): Pair<GameRepository, StatsRepository> {
-        val gFile = File.createTempFile("saved", ".json").apply { delete() }
-        val sFile = File.createTempFile("stats", ".json").apply { delete() }
-        val gDs: DataStore<SavedGame?> = DataStoreFactory.create(
-            serializer = SavedGameSerializer,
-            produceFile = { gFile },
-        )
-        val sDs: DataStore<com.crowleysimon.games.sudoku.data.Stats> = DataStoreFactory.create(
-            serializer = StatsSerializer,
-            produceFile = { sFile },
-        )
-        return GameRepository(gDs) to StatsRepository(sDs)
+    private class MemoryStore<T>(initial: T) : DataStore<T> {
+        private val value = MutableStateFlow(initial)
+        override val data = value
+        override suspend fun updateData(transform: suspend (T) -> T): T =
+            transform(value.value).also { value.value = it }
     }
+
+    private fun newRepos(): Pair<GameRepository, StatsRepository> =
+        GameRepository(MemoryStore<SavedGame?>(null)) to StatsRepository(MemoryStore(Stats()))
+
+    private fun createViewModel(
+        repo: GameRepository, stats: StatsRepository, clock: Clock, savedGame: SavedGame?,
+        monotonicClock: MonotonicClock? = null,
+        workerDispatcher: kotlinx.coroutines.CoroutineDispatcher? = null,
+    ) = GameViewModel(
+        repo, stats, clock, savedGame,
+        monotonicClock ?: MonotonicClock { clock.millis() },
+        workerDispatcher ?: Dispatchers.Main.immediate,
+    )
+
+    /** Keep the legacy SettingsStore call shape while supplying the new timer dependencies. */
+    private fun createViewModel(
+        repo: GameRepository, stats: StatsRepository, store: SettingsStore, clock: Clock,
+        savedGame: SavedGame?, workerDispatcher: kotlinx.coroutines.CoroutineDispatcher,
+    ): GameViewModel = GameViewModel(
+        repo, stats, store, clock, savedGame, MonotonicClock { clock.millis() }, workerDispatcher,
+    )
 
     /** In-memory [DataStore] so the settings flow updates without touching disk. */
     private class InMemoryPreferences : DataStore<Preferences> {
@@ -92,12 +107,13 @@ class GameViewModelTest {
         settings: Settings? = null,
     ): Triple<GameViewModel, GameRepository, StatsRepository> {
         val (repo, statsRepo) = newRepos()
-        val vm = if (settings != null) {
-            GameViewModel(repo, statsRepo, settings, clock, savedGame)
+        val vm = if (settings == null) {
+            GameViewModel(repo, statsRepo, clock, savedGame, MonotonicClock { clock.millis() }, Dispatchers.Main.immediate)
         } else {
-            GameViewModel(repo, statsRepo, clock, savedGame)
+            GameViewModel(repo, statsRepo, settings, clock, savedGame, MonotonicClock { clock.millis() }, Dispatchers.Main.immediate)
         }
         createdVms += vm
+        testScheduler.runCurrent()
         return Triple(vm, repo, statsRepo)
     }
 
@@ -107,29 +123,24 @@ class GameViewModelTest {
         createdVms.clear()
     }
 
-    companion object {
-        private val sharedScheduler = TestCoroutineScheduler()
-        private val sharedDispatcher = StandardTestDispatcher(sharedScheduler)
+    private val testScheduler = TestCoroutineScheduler()
 
-        @JvmStatic
-        @BeforeClass
-        fun setupMainOnce() {
-            Dispatchers.setMain(sharedDispatcher)
+    private fun runVmTest(block: suspend TestScope.() -> Unit): TestResult = runTest(testScheduler) {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            block()
+        } finally {
+            createdVms.forEach { it.viewModelScope.cancel() }
+            createdVms.clear()
+            runCurrent()
         }
     }
 
-    // use shared scheduler for runTest
-    private val testScheduler: TestCoroutineScheduler get() = sharedScheduler
-
-    private fun runVmTest(block: suspend TestScope.() -> Unit): TestResult {
-        runTest(testScheduler) {
-            try {
-                block()
-            } finally {
-                createdVms.forEach { it.viewModelScope.cancel() }
-                createdVms.clear()
-            }
-        }
+    private fun TestScope.makeVm(vm: GameViewModel): GameViewModel {
+        createdVms += vm
+        runCurrent()
+        runCurrent() // finish the initial read and its Loading -> Ready/Failed transition
+        return vm
     }
 
     @Test
@@ -137,6 +148,7 @@ class GameViewModelTest {
         val clock = FakeClock(5000L)
         val (vm, _, _) = newVm(clock = clock)
         vm.startNew(Difficulty.EASY)
+        runCurrent()
         val s = vm.state.value
         assertEquals(Difficulty.EASY, s.difficulty)
         assertEquals(0, s.puzzle[s.selected])
@@ -154,6 +166,7 @@ class GameViewModelTest {
     fun moveSelectionWraps() = runVmTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
+        runCurrent()
         vm.selectCell(0)
         vm.moveSelection(-1, 0) // from 0 wraps to row 8
         assertEquals(8 * 9 + 0, vm.state.value.selected)
@@ -165,6 +178,7 @@ class GameViewModelTest {
     fun placeDigitOnGivenIgnored() = runVmTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
+        runCurrent()
         val givenIndex = vm.state.value.puzzle.indexOfFirst { it != 0 }
         assertTrue(givenIndex >= 0)
         vm.selectCell(givenIndex)
@@ -178,6 +192,7 @@ class GameViewModelTest {
     fun placeDigitUpdatesEntryAndAutoCleansNotes() = runVmTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
+        runCurrent()
         // pick an empty cell
         val s0 = vm.state.value
         val emptyIndex = s0.puzzle.indexOfFirst { it == 0 }
@@ -205,6 +220,7 @@ class GameViewModelTest {
     fun notesModeTogglesCandidate() = runVmTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
+        runCurrent()
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
         vm.selectCell(emptyIndex)
         vm.toggleNotesMode()
@@ -222,6 +238,7 @@ class GameViewModelTest {
     fun clearCellSetsZero() = runVmTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
+        runCurrent()
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
         vm.selectCell(emptyIndex)
         vm.placeDigit(7)
@@ -234,6 +251,7 @@ class GameViewModelTest {
     fun undoReverts() = runVmTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
+        runCurrent()
         val emptyIndex = vm.state.value.puzzle.indexOfFirst { it == 0 }
         vm.selectCell(emptyIndex)
         vm.placeDigit(7)
@@ -246,6 +264,7 @@ class GameViewModelTest {
     fun hintReveals() = runVmTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
+        runCurrent()
         val s = vm.state.value
         val emptyIndex = s.puzzle.indexOfFirst { it == 0 }
         // select a different empty? ensure selected empty maybe 0 if given; move to emptyIndex
@@ -258,6 +277,7 @@ class GameViewModelTest {
     fun hintCorrectsSelectedWrongEntry() = runVmTest {
         val (vm, _, _) = newVm()
         vm.startNew(Difficulty.MEDIUM)
+        runCurrent()
         val s = vm.state.value
         val emptyIndex = s.puzzle.indexOfFirst { it == 0 }
         vm.selectCell(emptyIndex)
@@ -274,7 +294,7 @@ class GameViewModelTest {
         // pick a known empty cell in the generated puzzle, else blank index 0
         val idxBlank = p.indexOfFirst { it == 0 }.let { if (it >= 0) it else 0 }
         puzzle2[idxBlank] = 0
-        val entries2 = sol.copyOf()
+        val entries2 = IntArray(81) { if (puzzle2[it] == 0) sol[it] else 0 }
         entries2[idxBlank] = 0
         val saved2 = SavedGame(
             difficulty = Difficulty.EASY,
@@ -287,6 +307,9 @@ class GameViewModelTest {
         )
         val clock = FakeClock(2000L)
         val (vm3, _, statsRepo3) = newVm(clock = clock, savedGame = saved2)
+        vm3.pause() // establish the same done/hidden clock boundary as the original save
+        vm3.resume()
+        clock.set(2010)
         // selected starts 0; move to blank if needed
         if (vm3.state.value.selected != idxBlank) {
             vm3.selectCell(idxBlank)
@@ -302,7 +325,7 @@ class GameViewModelTest {
         val puzzle = p.copyOf()
         val idxBlank = p.indexOfFirst { it == 0 }.let { if (it >= 0) it else 0 }
         puzzle[idxBlank] = 0
-        val entries = sol.copyOf()
+        val entries = IntArray(81) { if (puzzle[it] == 0) sol[it] else 0 }
         entries[idxBlank] = 0
         val saved = SavedGame(
             difficulty = difficulty,
@@ -317,6 +340,7 @@ class GameViewModelTest {
     }
 
     private fun solveLastCell(vm: GameViewModel, idxBlank: Int) {
+        testScheduler.runCurrent()
         if (vm.state.value.selected != idxBlank) {
             vm.selectCell(idxBlank)
         }
@@ -331,12 +355,12 @@ class GameViewModelTest {
         val (repo, statsRepo) = newRepos()
         withContext(Dispatchers.IO) { repo.save(saved) } // seed a resumable game to be cleared
 
-        val vm = GameViewModel(repo, statsRepo, FakeClock(5000L), saved)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, FakeClock(5000L), saved, monotonicClock = MonotonicClock { 5000L }, workerDispatcher = Dispatchers.Main.immediate))
 
         solveLastCell(vm, idxBlank)
         assertTrue(vm.state.value.completed)
-        assertTrue(vm.state.value.isNewBest) // nothing recorded before
+        awaitState { vm.state.value.completionCommitted }
+        assertTrue(vm.state.value.isNewBest) // the transaction found no earlier best
 
         // recordCompletion/clear run on the DataStore's own IO scope, so poll
         // for the effects rather than assuming they have landed by runCurrent.
@@ -366,8 +390,7 @@ class GameViewModelTest {
 
         // Saved 4 s in, so the game completes at 4 s — slower than the 1 s best.
         val (saved, idxBlank) = nearCompleteSavedGame(Difficulty.EASY, 4_000L)
-        val vm = GameViewModel(repo, statsRepo, FakeClock(5000L), saved)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, FakeClock(5000L), saved, monotonicClock = MonotonicClock { 5000L }, workerDispatcher = Dispatchers.Main.immediate))
 
         // Await the stats collector deterministically: a single runCurrent is
         // not enough because the priming read hops through the DataStore's real
@@ -381,7 +404,8 @@ class GameViewModelTest {
 
         solveLastCell(vm, idxBlank)
         assertTrue(vm.state.value.completed)
-        assertFalse(vm.state.value.isNewBest) // 4:00 is slower than the 0:01 best
+        awaitState { vm.state.value.completionCommitted }
+        assertFalse(vm.state.value.isNewBest) // 4 seconds is slower than the 1 second best
     }
 
     /** Move the selection to an absolute cell index, whatever it currently is. */
@@ -396,6 +420,7 @@ class GameViewModelTest {
         // `puzzle`, so completion must be evaluated over the merged grid.
         val (vm, _, statsRepo) = newVm(clock = FakeClock(5000L))
         vm.startNew(Difficulty.EASY)
+        runCurrent()
         val solution = vm.state.value.solution.copyOf()
         val puzzle = vm.state.value.puzzle.copyOf()
 
@@ -422,11 +447,11 @@ class GameViewModelTest {
     fun restartClearsCompletedAndNewBest() = runVmTest {
         val (saved, idxBlank) = nearCompleteSavedGame(Difficulty.EASY, 0L)
         val (repo, statsRepo) = newRepos()
-        val vm = GameViewModel(repo, statsRepo, FakeClock(5000L), saved)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, FakeClock(5000L), saved, monotonicClock = MonotonicClock { 5000L }, workerDispatcher = Dispatchers.Main.immediate))
 
         solveLastCell(vm, idxBlank)
         assertTrue(vm.state.value.completed)
+        awaitState { vm.state.value.completionCommitted }
         assertTrue(vm.state.value.isNewBest)
 
         vm.restart()
@@ -439,6 +464,8 @@ class GameViewModelTest {
         val clock = FakeClock(1000L)
         val (vm, _, _) = newVm(clock = clock)
         vm.startNew(Difficulty.MEDIUM)
+        runCurrent()
+        vm.resume()
         // advance clock
         clock.set(4000L)
         vm.pause()
@@ -467,8 +494,7 @@ class GameViewModelTest {
         val store = SettingsStore(InMemoryPreferences())
         store.setDefaultDifficulty(Difficulty.HARD)
         val (repo, statsRepo) = newRepos()
-        val vm = GameViewModel(repo, statsRepo, store, FakeClock(), null)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, store, FakeClock(), null, workerDispatcher = Dispatchers.Main.immediate))
 
         runCurrent()
         assertEquals(Difficulty.HARD, vm.settings.value.defaultDifficulty)
@@ -484,8 +510,7 @@ class GameViewModelTest {
         withContext(Dispatchers.IO) { store.setDefaultDifficulty(Difficulty.HARD) }
 
         val (repo, statsRepo) = newRepos()
-        val vm = GameViewModel(repo, statsRepo, store, FakeClock(), null)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, store, FakeClock(), null, workerDispatcher = Dispatchers.Main.immediate))
 
         // The store's first emission arrives on a real IO thread; pump the test
         // dispatcher until the seeding coroutine has observed it. runCurrent (not
@@ -547,8 +572,7 @@ class GameViewModelTest {
         // (clock.millis() - startedAtMs) as the persisted value.
         val (repo, statsRepo) = newRepos()
         withContext(Dispatchers.IO) { repo.save(saved) }
-        val vm = GameViewModel(repo, statsRepo, FakeClock(1_000L + 12_345L), null)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, FakeClock(1_000L + 12_345L), null, workerDispatcher = Dispatchers.Main.immediate))
 
         awaitState { vm.state.value.elapsedMs == 12_345L }
 
@@ -558,7 +582,7 @@ class GameViewModelTest {
         assertTrue(s.entries.contentEquals(entries))
         assertTrue(s.notes.contentEquals(Array(81) { notes[it] }))
         assertEquals(12_345L, s.elapsedMs)
-        assertEquals(1_000L, s.startedAtMs)
+        assertEquals(0L, s.startedAtMs) // legacy wall-clock start is deliberately discarded
         assertFalse(s.completed)
     }
 
@@ -567,21 +591,19 @@ class GameViewModelTest {
         // A game saved 60 s in carries a stale wall-clock start (1_000 ms). On
         // restore the timer must resume from the saved 60 s, not count the
         // wall-clock gap since startedAtMs as play time.
-        val saved = SavedGame(
-            difficulty = Difficulty.EASY,
-            puzzle = List(81) { 0 },
-            entries = List(81) { 0 },
-            notes = List(81) { 0 },
-            elapsedMs = 60_000L,
-            startedAtMs = 1_000L,
-            completed = false,
-        )
+        val saved = Generator.generate(Difficulty.EASY).let { (puzzle, solution) ->
+            SavedGame(
+                difficulty = Difficulty.EASY,
+                puzzle = puzzle.toList(),
+                entries = List(81) { 0 }, notes = List(81) { 0 },
+                elapsedMs = 60_000L, startedAtMs = 1_000L,
+            )
+        }
         val (repo, statsRepo) = newRepos()
         withContext(Dispatchers.IO) { repo.save(saved) }
 
         val clock = FakeClock(10_000_000L)
-        val vm = GameViewModel(repo, statsRepo, clock, null)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, clock, null, workerDispatcher = Dispatchers.Main.immediate))
 
         awaitState { vm.state.value.difficulty == Difficulty.EASY && vm.state.value.elapsedMs == 60_000L }
         assertEquals(60_000L, vm.state.value.elapsedMs)
@@ -605,9 +627,10 @@ class GameViewModelTest {
 
     @Test
     fun explicitStartBeatsRestore() = runVmTest {
+        val (puzzle, _) = Generator.generate(Difficulty.EASY)
         val saved = SavedGame(
             difficulty = Difficulty.EASY,
-            puzzle = List(81) { 0 },
+            puzzle = puzzle.toList(),
             entries = List(81) { 0 },
             notes = List(81) { 0 },
             elapsedMs = 12_345L,
@@ -616,13 +639,12 @@ class GameViewModelTest {
         )
         val (repo, statsRepo) = newRepos()
         withContext(Dispatchers.IO) { repo.save(saved) }
-        val vm = GameViewModel(repo, statsRepo, FakeClock(9_999L), null)
+        val vm = createViewModel(repo, statsRepo, FakeClock(9_999L), saved, workerDispatcher = Dispatchers.Main.immediate)
         createdVms += vm
-
         // The player picks a difficulty before the persisted game finishes
         // resolving: the explicit start must win.
         vm.startNew(Difficulty.HARD)
-        // Give a (wrongly) pending restore a chance to run before asserting.
+        awaitState { vm.state.value.loadStatus == GameLoadStatus.Ready && !vm.state.value.paused }
         pump(timeoutMs = 1_000)
 
         assertEquals(Difficulty.HARD, vm.state.value.difficulty)
@@ -631,22 +653,23 @@ class GameViewModelTest {
     }
 
     @Test
-    fun completedSavedGameIgnored() = runVmTest {
-        val saved = SavedGame(
-            difficulty = Difficulty.HARD,
-            puzzle = List(81) { 0 },
-            entries = List(81) { 0 },
-            notes = List(81) { 0 },
-            elapsedMs = 12_345L,
-            startedAtMs = 1_000L,
-            completed = true,
-        )
+    fun completedSavedGameRecoversResult() = runVmTest {
+        val saved = Generator.generate(Difficulty.HARD).let { (puzzle, solution) ->
+            SavedGame(
+                difficulty = Difficulty.HARD,
+                puzzle = puzzle.toList(),
+                entries = solution.mapIndexed { i, digit -> if (puzzle[i] == 0) digit else 0 },
+                notes = List(81) { 0 },
+                elapsedMs = 12_345L, startedAtMs = 1_000L, completed = true,
+            )
+        }
         val (repo, statsRepo) = newRepos()
         withContext(Dispatchers.IO) { repo.save(saved) }
-        val vm = GameViewModel(repo, statsRepo, FakeClock(9_999L), null)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, FakeClock(9_999L), null, workerDispatcher = Dispatchers.Main.immediate))
 
-        // A completed save is cleared rather than resumed.
+        // A solved save is durably settled before clearing, retaining its committed
+        // result long enough for the Game screen to navigate to Complete.
+        awaitState { vm.state.value.completionCommitted }
         var savedAfter: SavedGame? = saved
         val deadline = System.currentTimeMillis() + 5_000
         while (savedAfter != null && System.currentTimeMillis() < deadline) {
@@ -654,8 +677,9 @@ class GameViewModelTest {
             runCurrent()
         }
         assertNull(savedAfter)
-        assertFalse(vm.state.value.completed)
-        assertFalse(vm.state.value.elapsedMs == 12_345L)
+        assertTrue(vm.state.value.completed)
+        assertTrue(vm.state.value.completionCommitted)
+        assertEquals(12_345L, vm.state.value.elapsedMs)
     }
 
     /** A fresh [SettingsStore] backed by a unique temp preferences file. */
@@ -685,8 +709,7 @@ class GameViewModelTest {
         val (repo, statsRepo) = newRepos()
         withContext(Dispatchers.IO) { repo.save(saved) }
 
-        val vm = GameViewModel(repo, statsRepo, store, FakeClock(1_000L + 12_345L), null)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, store, FakeClock(1_000L + 12_345L), null, workerDispatcher = Dispatchers.Main.immediate))
 
         // The resolver must restore the persisted game, never seed the default.
         awaitState { vm.state.value.difficulty == Difficulty.EASY && vm.state.value.elapsedMs == 12_345L }
@@ -702,7 +725,10 @@ class GameViewModelTest {
         assertEquals(Difficulty.EASY, vm.state.value.difficulty)
         val after = withContext(Dispatchers.IO) { repo.savedGame.first() }
         assertNotNull(after)
-        assertEquals(saved, after)
+        // Upgrading preserves the legacy wall-clock field as informational data;
+        // elapsed playback comes exclusively from elapsedMs.
+        assertTrue(after!!.gameId.isNotBlank())
+        assertEquals(saved.copy(gameId = after.gameId), after)
     }
 
     @Test
@@ -715,8 +741,7 @@ class GameViewModelTest {
         withContext(Dispatchers.IO) { store.setDefaultDifficulty(Difficulty.HARD) }
 
         val (repo, statsRepo) = newRepos() // empty: nothing to restore
-        val vm = GameViewModel(repo, statsRepo, store, FakeClock(5_000L), null)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, store, FakeClock(5_000L), null, workerDispatcher = Dispatchers.Main.immediate))
 
         // Simulate the Difficulty branch: the VM is created and seeded, but
         // onGameShown() is never called.
@@ -741,8 +766,7 @@ class GameViewModelTest {
         withContext(Dispatchers.IO) { store.setDefaultDifficulty(Difficulty.HARD) }
 
         val (repo, statsRepo) = newRepos()
-        val vm = GameViewModel(repo, statsRepo, store, FakeClock(5_000L), null)
-        createdVms += vm
+        val vm = makeVm(createViewModel(repo, statsRepo, store, FakeClock(5_000L), null, workerDispatcher = Dispatchers.Main.immediate))
 
         awaitState { vm.state.value.difficulty == Difficulty.HARD }
 

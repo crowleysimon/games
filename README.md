@@ -23,7 +23,7 @@ Games puts clean, offline solo puzzles on compact Android keypad phones (such as
 | **2048** | Playable | 4×4 slide-and-merge, undo, best score |
 
 - **Games hub** — numbered launch screen with an **In progress** badge for saved games (`OK` opens the game, `Call` starts a new game, `*` opens Settings, `#` opens Stats).
-- **Sudoku** — unique-solution generator (Easy, Medium, Hard, Expert), wrap-around D-pad cell selection, digit entry `1`–`9` (`0` clears), pencil-mark notes (`OK` or `#`) with automatic peer cleanup, full undo stack, hint (`Call`), conflict highlighting, lifecycle-paused timer, auto-save/resume, and per-difficulty stats.
+- **Sudoku** — unique-solution generator (Easy, Medium, Hard, Expert), wrap-around D-pad cell selection, digit entry `1`–`9` (`0` clears), pencil-mark notes (`OK` or `#`) with automatic peer cleanup, undo of up to 512 recent actual changes, hint (`Call`), conflict highlighting, monotonic lifecycle-paused timer, auto-save/resume, and per-difficulty stats.
 - **2048** — standard 4×4 board with D-pad sliding, full undo stack (`#` or More), win banner with keep-playing option, game-over restart, auto-save/resume, and stats (best score, games played, wins, best tile).
 - **Shared settings** — hint-bar style (Default / Compact / Off) and theme (System / Light / Dark), following shared Panel preferences unless overridden locally (with **Follow family** reset), plus Sudoku default difficulty and timer visibility.
 
@@ -41,6 +41,8 @@ Games puts clean, offline solo puzzles on compact Android keypad phones (such as
 | Settings & menus | `◀▶` / `OK` / `Back` | Adjust focused setting / activate row / pause & return up one screen |
 
 Lists wrap at both ends. Every action has an on-screen equivalent in the pinned hint bar.
+
+Sudoku stores at most 512 compact undo deltas per game (including notes masks), not full boards. That history and the notes-mode toggle both survive process restoration. No-op edits do not consume history. The elapsed timer uses a monotonic source, persists accumulated active play only, and excludes time away from the board.
 
 ## Privacy & permissions
 
